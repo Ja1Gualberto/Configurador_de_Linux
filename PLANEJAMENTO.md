@@ -4,6 +4,7 @@
 
 - Requisitos de produto: [REQUISITOS.md](REQUISITOS.md).
 - Orientações de contribuição e commits: [AGENTS.md](AGENTS.md).
+- Detalhamento das etapas e critérios de conclusão: [PLANO_DE_IMPLEMENTACAO.md](PLANO_DE_IMPLEMENTACAO.md).
 - Status: planejamento registrado; aplicação ainda não implementada.
 - As tecnologias e os detalhes de arquitetura abaixo são propostas técnicas, sujeitos à validação da etapa 0. Não representam funcionalidades já disponíveis.
 
