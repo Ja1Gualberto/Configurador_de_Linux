@@ -61,7 +61,7 @@ Interface gráfica       Terminal
 
 A interface não executará alterações diretamente. Os serviços produzirão operações estruturadas e invocarão adaptadores especializados. A mesma operação deverá ter o mesmo significado no terminal e na interface gráfica.
 
-Estrutura sugerida, ainda não criada:
+Estrutura interna sugerida, ainda não criada. As pastas principais contêm somente documentação de orientação; a organização atual e sua evolução estão detalhadas em [docs/ESTRUTURA.md](docs/ESTRUTURA.md).
 
 ```text
 src/configurador_linux/
