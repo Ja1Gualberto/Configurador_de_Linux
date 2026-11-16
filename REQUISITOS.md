@@ -4,6 +4,8 @@ Status: levantamento inicial validado por respostas do usuário; implementação
 
 Este documento consolida 21 perguntas iniciais e 6 perguntas complementares respondidas interativamente no terminal. Distingue decisões confirmadas, limites técnicos e pontos ainda pendentes. Não define linguagem, framework ou arquitetura definitiva.
 
+Complemento confirmado durante o planejamento: manter KDE Plasma como foco e incluir explicitamente Arch Linux e CachyOS no suporte inicial. A estratégia técnica proposta está em [PLANEJAMENTO.md](PLANEJAMENTO.md).
+
 ## 1. Objetivo
 
 Criar uma ferramenta pessoal para capturar configurações de uma instalação Linux, organizá-las em presets e reaplicá-las após uma nova instalação, inclusive em outra máquina com hardware semelhante.
@@ -17,6 +19,7 @@ O objetivo é reproduzir programas, aparência e preferências de uso, não clon
 | Tema | Decisão |
 | --- | --- |
 | Distribuição prioritária | Arch Linux |
+| Distribuições do suporte inicial | Arch Linux e CachyOS, com validação específica de cada uma |
 | Distribuições futuras | Debian, Ubuntu e Fedora |
 | Ambiente gráfico | KDE Plasma |
 | Momento de execução | Pós-instalação, em um Linux já instalado |
@@ -82,7 +85,7 @@ Comparar as configurações com padrões ou uma instalação de referência quan
 
 ### RF-04 — Inventariar e selecionar programas
 
-Detectar programas instalados, identificar sua origem quando possível e permitir seleção antes de incluí-los. No Arch, contemplar pacotes oficiais gerenciados por pacman e pacotes do AUR gerenciados com yay. O tratamento de dependências deve acompanhar a instalação e a preparação offline.
+Detectar programas instalados, identificar sua origem quando possível e permitir seleção antes de incluí-los. No Arch e no CachyOS, contemplar pacotes dos repositórios configurados gerenciados por pacman e pacotes do AUR gerenciados com yay. Distinguir pacotes e repositórios específicos de cada distribuição, sem presumir equivalência. O tratamento de dependências deve acompanhar a instalação e a preparação offline.
 
 ### RF-05 — Organizar base e variações
 
@@ -166,7 +169,7 @@ Registrar versões relevantes e aceitar versões compatíveis, sem exigir iguald
 
 ### Primeira versão — prioridades expressamente escolhidas
 
-1. Capturar e aplicar configurações no Arch Linux com KDE Plasma.
+1. Capturar e aplicar configurações no Arch Linux e no CachyOS com KDE Plasma.
 2. Detectar e instalar programas utilizando pacman e yay, com seleção do usuário.
 3. Disponibilizar interface gráfica.
 
@@ -201,7 +204,7 @@ Suporte a Debian, Ubuntu e Fedora, com gerenciadores nativos e mapeamento de pac
 
 | ID | Cenário | Resultado esperado |
 | --- | --- | --- |
-| CA-01 | Capturar configurações suportadas no Arch com KDE | Os itens são identificados, apresentados para seleção e registrados no preset. |
+| CA-01 | Capturar configurações suportadas no Arch e no CachyOS com KDE | Os itens são identificados, apresentados para seleção e registrados no preset, com validação em cada distribuição. |
 | CA-02 | Não existir referência dos padrões | A captura continua, mas não afirma identificar todas as alterações pós-instalação. |
 | CA-03 | Detectar programas oficiais e do AUR | O usuário seleciona os programas e visualiza a origem reconhecida. |
 | CA-04 | Aplicar apenas um módulo | Módulos não selecionados não têm suas configurações alteradas; dependências necessárias são informadas. |
@@ -232,7 +235,7 @@ Os critérios se aplicam às capacidades quando entregues; não significam que t
 
 ## 11. Pendências para o planejamento técnico
 
-1. Versões e arquiteturas iniciais de Arch Linux e KDE Plasma, e ambiente de teste representativo.
+1. Versões e arquiteturas iniciais de Arch Linux, CachyOS e KDE Plasma, e ambiente de teste representativo.
 2. Lista mínima de configurações e aplicativos oficialmente suportados na primeira versão.
 3. Linguagem, framework gráfico, formato dos presets e organização do projeto.
 4. Formato e momento de entrega da interface de terminal.
