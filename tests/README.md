@@ -12,6 +12,10 @@ python -m unittest discover -s tests -v
 integridade da ISO e argumentos QEMU sem executar comandos reais de alteração.
 São testes do laboratório, não do futuro núcleo/GUI nem integração real KDE.
 
+`test_guest_inventory.py` cobre diagnóstico com comandos simulados e exclusão
+de identificadores diretos. `test_gui_probe.py` exercita a prova PySide6 em modo
+offscreen, sem comandos externos; é ignorado quando PySide6 está ausente.
+
 Os testes da aplicação acompanharão sua implementação; ainda não há suíte do produto.
 
 Organização prevista:

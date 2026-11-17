@@ -4,6 +4,8 @@ Pasta reservada às provas da etapa 0 de [PLANO_DE_IMPLEMENTACAO.md](../PLANO_DE
 
 O [laboratório QEMU](vms/README.md) prepara discos, baixa ISOs com verificação SHA-256 e inicia VMs isoladas do armazenamento pessoal. A instalação dos convidados e as provas de KDE/GUI/privilégios ainda estão pendentes. Resultados e limites estão no [registro da etapa 0](../docs/validation/ETAPA_0.md).
 
+A [prova de GUI](gui/README.md) permite exercitar progresso, decisões, erros e cancelamento de uma tarefa simulada. Ainda não é a interface do produto.
+
 - Validar KDE, GUI e pacman/yay antes de consolidar a arquitetura.
 - Executar alterações reais apenas em VMs descartáveis com snapshots.
 - Validar Arch/KDE e CachyOS/KDE separadamente.

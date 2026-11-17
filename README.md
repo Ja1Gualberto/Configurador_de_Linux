@@ -33,6 +33,6 @@ Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplic
 └── packaging/     # Futuro empacotamento e integrações de instalação
 ```
 
-`experiments/vms/` contém o código do laboratório e `tests/` seus testes isolados. A estrutura interna da aplicação será criada depois da validação técnica.
+`experiments/vms/` contém o código do laboratório, `experiments/gui/` a prova isolada de GUI e `tests/` os testes. A estrutura interna da aplicação será criada depois da validação técnica.
 
 Presets pessoais, backups, logs, pacotes offline e imagens de VMs devem permanecer fora deste repositório. A aplicação não instalará o Linux nem fará backup geral de arquivos pessoais.

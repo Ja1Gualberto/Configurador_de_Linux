@@ -16,6 +16,10 @@ em ambos os convidados, conforme o planejamento.
 - RAM/CPU por VM: 4 GiB / 2 vCPUs, uma VM de cada vez.
 - Dados externos: `~/.local/share/configurador-linux-lab`, fora do Git.
 - Ferramenta e procedimentos: [laboratório QEMU](../../experiments/vms/README.md).
+- Smoke de virtualização: VM Arch sem sistema iniciou o firmware OVMF com
+  interface GTK; QMP retornou `running` e o processo foi encerrado após a
+  inspeção, sem instalação ou transação em andamento. Isso valida somente a
+  inicialização do QEMU/KVM/UEFI, não Arch/KDE.
 
 ## Matriz de convidados
 
@@ -46,6 +50,13 @@ Para **cada** distribuição, registrar versões, procedimento, resultado e limi
    como usuário comum e limites de autenticação/elevação.
 
 ## Decisões ainda abertas
+
+- Prova de GUI implementada em `experiments/gui/probe.py`; teste offscreen
+  separado da validação real dos convidados. Diagnóstico somente leitura em
+  `experiments/vms/guest_inventory.py`, sem usuário, hostname ou pasta pessoal.
+- Teste offscreen aprovado no host com Python 3.14.10, PySide6 6.12.0 e Qt
+  6.12.0, usando tarefa e decisões simuladas. Não confirma essas versões como
+  mínimos nem valida a sessão KDE do convidado.
 
 - Stack Python/PySide6 e cobertura mínima ainda **não confirmadas**.
 - Preferências candidatas: cores, ícones, fontes e wallpaper; nenhuma aprovada
