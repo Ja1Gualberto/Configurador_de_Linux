@@ -6,7 +6,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 SPEC = importlib.util.spec_from_file_location("lab", Path(__file__).resolve().parents[1] / "experiments/vms/lab.py")
@@ -123,10 +123,58 @@ class LabTests(unittest.TestCase):
                     lab.prepare(root, "arch")
             self.assertFalse((vm / "OVMF_VARS.fd").exists())
 
-    def test_cachyos_seed_not_assumed(self):
+    def test_unknown_seed_distribution_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(ValueError):
-                lab.seed(Path(directory), "cachyos")
+                lab.seed(Path(directory), "unknown")
+
+    def test_keyboard_shift_and_newline(self):
+        events = lab.keyboard_events("A:\n")
+        codes = [event["data"]["key"]["data"] for event in events]
+        self.assertEqual(codes, ["shift", "a", "a", "shift", "shift", "semicolon", "semicolon", "shift", "ret", "ret"])
+        self.assertEqual(events[0]["data"]["down"], True)
+        self.assertEqual(events[-1]["data"]["down"], False)
+
+    def test_keyboard_unknown_input_refused(self):
+        with self.assertRaises(ValueError):
+            lab.keyboard_events("á")
+
+    def test_debug_console_requires_live_installer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                lab.command(Path(directory), "cachyos", False, debug_console=True)
+
+    def test_debug_console_avoids_copy_to_ram(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(lab, "digest", return_value=lab.IMAGES["cachyos"]["sha256"]):
+                with patch.object(lab, "live_boot_files", return_value=[root / "kernel", root / "initrd"]):
+                    args = lab.command(root, "cachyos", True, debug_console=True)
+            parameters = args[args.index("-append") + 1]
+            self.assertIn("systemd.unit=multi-user.target", parameters)
+            self.assertIn("systemd.debug_shell=ttyS0", parameters)
+            self.assertIn("systemd.firstboot=off", parameters)
+            self.assertNotIn("copytoram", parameters)
+
+    def test_qmp_arguments_are_only_sent_with_operation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stream = MagicMock()
+            stream.readline.side_effect = [
+                b'{"QMP":{}}\n', b'{"return":{}}\n',
+                b'{"event":"DISPLAY_CHANGED"}\n', b'{"return":{}}\n',
+            ]
+            client = MagicMock()
+            client.makefile.return_value.__enter__.return_value = stream
+            context = MagicMock()
+            context.__enter__.return_value = client
+            arguments = {"filename": str(Path(directory) / "synthetic.png"), "format": "png"}
+            with patch.object(lab.socket, "socket", return_value=context):
+                self.assertEqual(lab.qmp(Path(directory), "arch", "screendump", arguments), {})
+            requests = [lab.json.loads(call.args[0]) for call in stream.write.call_args_list]
+            self.assertEqual(requests, [
+                {"execute": "qmp_capabilities"},
+                {"execute": "screendump", "arguments": arguments},
+            ])
 
     def test_existing_seed_preserved(self):
         with tempfile.TemporaryDirectory() as directory:

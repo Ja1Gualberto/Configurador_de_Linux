@@ -104,8 +104,8 @@ def prepare(root, distro):
 
 
 def seed(root, distro):
-    if distro != "arch":
-        raise ValueError("Cloud-init desta prova só foi previsto para a ISO oficial Arch.")
+    if distro not in IMAGES:
+        raise ValueError("Distribuição não prevista no laboratório.")
     vm = safe_path(root / distro)
     image = safe_path(vm / "cloud-seed.img")
     key = safe_path(vm / "lab_ed25519")
@@ -126,7 +126,7 @@ def seed(root, distro):
             "  - name: root\n    ssh_authorized_keys:\n      - " + public_key + "\n"
         )
         (temporary / "meta-data").write_text(
-            "instance-id: configurador-arch-live-20261101\nlocal-hostname: arch-live-lab\n"
+            f"instance-id: configurador-{distro}-live-v1\nlocal-hostname: {distro}-live-lab\n"
         )
         disk = temporary / "cloud-seed.img"
         with disk.open("xb") as stream:
@@ -134,10 +134,36 @@ def seed(root, distro):
         subprocess.run(["mformat", "-i", str(disk), "-v", "CIDATA", "-T", "8192", "::"], check=True)
         subprocess.run(["mcopy", "-i", str(disk), str(temporary / "user-data"), str(temporary / "meta-data"), "::"], check=True)
         disk.rename(image)
-    print("Seed Arch criado; chave exclusiva do laboratório, fora do Git.")
+    print(f"Seed {distro} criado; chave exclusiva do laboratório, fora do Git.")
 
 
-def command(root, distro, installer, cloud_init=False):
+def live_boot_files(root, distro):
+    if distro != "cachyos":
+        raise ValueError("Boot direto ainda não investigado nesta ISO.")
+    iso = safe_path(root / IMAGES[distro]["filename"])
+    if digest(iso) != IMAGES[distro]["sha256"]:
+        raise ValueError("ISO não verificada.")
+    vm = safe_path(root / distro)
+    results = []
+    with tempfile.TemporaryDirectory(dir=vm, prefix="boot-") as temporary:
+        for source, name in (
+            ("arch/boot/x86_64/vmlinuz-linux-cachyos", "live-vmlinuz"),
+            ("arch/boot/x86_64/initramfs-linux-cachyos.img", "live-initramfs"),
+        ):
+            extracted = Path(temporary) / name
+            with extracted.open("xb") as stream:
+                subprocess.run(["bsdtar", "-xOf", str(iso), source], stdout=stream, check=True)
+            target = safe_path(vm / name)
+            if target.exists():
+                if digest(target) != digest(extracted):
+                    raise ValueError("Arquivo de boot existente difere da ISO; preservado para revisão.")
+            else:
+                extracted.rename(target)
+            results.append(target)
+    return results
+
+
+def command(root, distro, installer, cloud_init=False, debug_console=False):
     vm = safe_path(root / distro)
     args = [
         "qemu-system-x86_64", "-name", f"configurador-{distro}",
@@ -160,23 +186,38 @@ def command(root, distro, installer, cloud_init=False):
     else:
         args += ["-boot", "order=c"]
     if cloud_init:
-        if distro != "arch" or not installer:
-            raise ValueError("Seed permitido apenas no boot da ISO Arch.")
+        if not installer:
+            raise ValueError("Seed permitido apenas no boot da ISO live.")
         image = safe_path(vm / "cloud-seed.img")
         if not image.is_file():
-            raise ValueError("Crie primeiro o seed Arch com a ação seed.")
+            raise ValueError("Crie primeiro o seed da VM com a ação seed.")
         args += ["-drive", f"if=virtio,format=raw,readonly=on,file={image}"]
+    if debug_console:
+        if not installer:
+            raise ValueError("Console de diagnóstico permitido somente no live descartável.")
+        kernel, initrd = live_boot_files(root, distro)
+        # Sem copytoram: manter a ISO no disco, poupando a RAM do convidado.
+        args += [
+            "-kernel", str(kernel), "-initrd", str(initrd), "-append",
+            "archisobasedir=arch archisosearchuuid=2026-08-09-15-47-03-00 "
+            "cow_spacesize=2G module_blacklist=pcspkr console=tty0 console=ttyS0,115200 "
+            "systemd.debug_shell=ttyS0 systemd.mask=serial-getty@ttyS0.service "
+            "systemd.unit=multi-user.target systemd.firstboot=off",
+        ]
     return args
 
 
-def qmp(root, distro, operation):
+def qmp(root, distro, operation, arguments=None):
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(5)
         client.connect(str(safe_path(root / distro / "qmp.sock")))
         with client.makefile("rwb", buffering=0) as stream:
             json.loads(stream.readline())
             for request in ("qmp_capabilities", operation):
-                stream.write(json.dumps({"execute": request}).encode() + b"\n")
+                payload = {"execute": request}
+                if request == operation and arguments is not None:
+                    payload["arguments"] = arguments
+                stream.write(json.dumps(payload).encode() + b"\n")
                 while True:
                     reply = json.loads(stream.readline())
                     if "error" in reply:
@@ -186,13 +227,43 @@ def qmp(root, distro, operation):
             return reply["return"]
 
 
+def keyboard_events(text):
+    """Eventos ASCII; cadenciar o envio ao PS/2 e nunca registrar seu conteúdo."""
+    plain = {
+        " ": "spc", "\n": "ret", "-": "minus", "=": "equal", "/": "slash",
+        ";": "semicolon", "'": "apostrophe", "[": "bracket_left",
+        "]": "bracket_right", "\\": "backslash", "`": "grave_accent",
+        ",": "comma", ".": "dot",
+    }
+    shifted = dict(zip("!@#$%^&*()_+?:\"{}|~<>", "1234567890-= /;'[]\\`,.".replace(" ", ""), strict=True))
+    events = []
+
+    def key(code, down):
+        events.append({"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": code}}})
+
+    for char in text:
+        shift = char.isupper() or char in shifted
+        base = shifted.get(char, char.lower())
+        code = base if base.isascii() and base.isalnum() else plain.get(base)
+        if code is None:
+            raise ValueError("O console de prova aceita somente texto ASCII conhecido.")
+        if shift:
+            key("shift", True)
+        key(code, True)
+        key(code, False)
+        if shift:
+            key("shift", False)
+    return events
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=["download", "prepare", "seed", "run", "status", "shutdown", "snapshot"])
     parser.add_argument("distro", choices=IMAGES)
     parser.add_argument("--directory", type=Path, default=DEFAULT_DIRECTORY)
     parser.add_argument("--installer", action="store_true", help="Iniciar pela ISO oficial")
-    parser.add_argument("--cloud-init", action="store_true", help="Anexar seed SSH à ISO Arch")
+    parser.add_argument("--cloud-init", action="store_true", help="Anexar seed SSH à ISO live")
+    parser.add_argument("--debug-console", action="store_true", help="Console root serial do live CachyOS, sem GUI")
     args = parser.parse_args(argv)
     if os.geteuid() == 0:
         parser.error("Execute como usuário comum, nunca como root.")
@@ -227,7 +298,7 @@ def main(argv=None):
                     print("Baseline offline criada; isso não comprova instalação ou validação do KDE.")
                 elif args.action == "run":
                     prepare(root, args.distro)
-                    subprocess.run(command(root, args.distro, args.installer, args.cloud_init), check=True)
+                    subprocess.run(command(root, args.distro, args.installer, args.cloud_init, args.debug_console), check=True)
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Erro: {error}", file=sys.stderr)

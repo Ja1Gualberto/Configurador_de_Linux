@@ -55,6 +55,10 @@ significa que o sistema já está instalado.** O script não automatiza instala�
 particionamento, contas de convidados ou autenticação. Nunca fornecer discos
 físicos ao QEMU. Não reutilizar senhas ou dados pessoais nos ambientes de teste.
 
+Durante a preparação interativa, credenciais exclusivas do convidado podem ser
+guardadas em `guest-credentials.json`, na pasta privada da respectiva VM, com
+modo 600. Nunca incluir esse arquivo em commits, presets ou relatórios.
+
 Depois da instalação, iniciar sem `--installer`. Antes das provas que alteram
 o convidado, desligá-lo e criar a baseline:
 
@@ -70,9 +74,11 @@ offline, e deve restaurar o par disco/UEFI, não somente um deles.
 
 ## Acesso e controle
 
-### Acesso automatizável à ISO Arch
+### Acesso automatizável às ISOs live
 
-A ISO oficial Arch possui cloud-init. Opcionalmente preparar um seed NoCloud
+A ISO oficial Arch possui cloud-init. O inventário da ISO CachyOS Desktop
+260809 também contém cloud-init (26.1-1); seu funcionamento deve ser confirmado
+no boot. Opcionalmente preparar um seed NoCloud
 FAT com **somente uma chave pública nova e exclusiva do laboratório**:
 
 ```bash
@@ -80,12 +86,16 @@ python experiments/vms/lab.py seed arch
 python experiments/vms/lab.py run arch --installer --cloud-init
 ```
 
+Para preparar o seed CachyOS, substituir `arch` por `cachyos`; as chaves são
+individuais por VM. **No boot CachyOS investigado, o acesso por cloud-init não
+foi confirmado**; criar o seed não significa que o convidado o aplicou.
+
 Requer `mformat`/`mcopy` (mtools) e `ssh-keygen`, já disponíveis no host inspecionado.
-A chave privada fica somente em `~/.local/share/configurador-linux-lab/arch/`,
-sem senha, sob a pasta privada. Não a reutilizar ou publicar. O seed permite
-acesso root **ao live Arch convidado**, não executa instalação nem administra o
+A chave privada fica somente na subpasta da respectiva VM no laboratório,
+sem senha, sob a pasta privada. Não a reutilizar ou publicar. O seed solicita
+acesso root **ao live convidado**, não executa instalação nem administra o
 host. A GUI do produto continuará proibida como root. A integração cloud-init
-deve ser verificada no boot real; não é presumida para a ISO CachyOS.
+deve ser verificada no boot real em cada distribuição.
 
 Depois do boot, autenticar usando o arquivo de chave exclusivo e registrar a
 chave do servidor em um `known_hosts` próprio do laboratório. Nunca desabilitar
@@ -107,6 +117,31 @@ manualmente contorna esse lock; não fazê-lo durante as provas.
 Sockets QMP/serial ficam na pasta privada de cada VM. São interfaces de controle
 locais, não endpoints de rede. O caminho não pode conter links simbólicos,
 vírgulas ou ultrapassar o limite de sockets Unix.
+
+### Diagnóstico do live CachyOS
+
+Se a sessão live falhar, há um modo **exclusivo do laboratório**:
+
+```bash
+python experiments/vms/lab.py run cachyos --installer --debug-console
+```
+
+Ele extrai apenas kernel/initramfs de caminhos fixos da ISO verificada e inicia
+o live em modo texto, sem copiar a ISO para RAM. Abre um shell administrativo
+no socket serial privado, apenas para diagnosticar/provisionar o convidado.
+**Não usar com dados pessoais ou fora da VM descartável.** Não é mecanismo de
+autorização do produto e não valida PolicyKit. A GUI e construção AUR continuam
+obrigatoriamente como usuário comum.
+
+O modo exige `bsdtar`, já disponível no host. Não altera a ISO, o kernel do host
+ou serviços do host. Não é permitido sem `--installer`, e ainda não foi
+investigado para a ISO Arch. O acesso serial/QMP é local à pasta privada do lab.
+
+A função auxiliar de teclado apenas produz eventos; o controlador PS/2 pode
+descartar uma sequência enviada em lote. Na preparação interativa, cadenciar
+os eventos e verificar o foco/campos antes de confirmar. Nunca registrar texto
+ou eventos contendo credenciais. A automação do instalador do convidado não
+integra os recursos do produto.
 
 ## Verificação do código
 

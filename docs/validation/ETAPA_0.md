@@ -27,12 +27,49 @@ em ambos os convidados, conforme o planejamento.
 | --- | --- | --- |
 | ISO selecionada | Arch 2026.11.01 | CachyOS Desktop 260809 |
 | Arquitetura proposta | x86_64 | x86_64, CPU host para extensões necessárias |
-| ISO baixada e hash verificado | Pendente | Pendente |
-| Instalação persistente | Pendente | Pendente |
+| ISO baixada e hash verificado | Sim; retomado após reinício do servidor | Sim |
+| Instalação persistente | Pendente | Calamares informou conclusão; primeiro boot pendente |
 | Versão do Plasma/Qt/Python | A registrar no convidado | A registrar no convidado |
 | Sessão gráfica | A registrar no convidado | A registrar no convidado |
 | Repositórios | A registrar no convidado | A registrar no convidado |
 | Snapshot baseline pós-instalação | Pendente | Pendente |
+
+### Investigação do live CachyOS (ainda não aprovado)
+
+- Boot normal chegou ao live e a um terminal de login, mas a sessão gráfica
+  apresentou tela preta. Causa ainda não estabelecida.
+- `cloud-init` 26.1-1 consta no inventário da ISO. Anexar um seed NoCloud não
+  bastou para autenticar por chave como root; não declarar essa integração pronta.
+- Um modo texto/console serial, sem `copytoram`, está em investigação para
+  diagnosticar o convidado sem alterar o host.
+- No boot de diagnóstico, `systemd-firstboot` ficou em inicialização e reteve
+  a subida de serviços (incluindo SSH, D-Bus e logind). Interromper apenas esse
+  assistente no live descartável liberou os serviços. O modo de diagnóstico
+  passou a informar `systemd.firstboot=off`; isso não altera o host nem é uma
+  solução de autenticação do produto.
+- Acesso SSH como `liveuser` confirmado após provisionar uma chave pública
+  exclusiva pelo console. Chave do servidor conferida no console e armazenada
+  em `known_hosts` próprio, preservando o registro do boot anterior.
+- Diagnóstico real do live: Python 3.14.6, Qt 6.11.1, Plasma Workspace 6.7.4;
+  repositórios `cachyos`, `core`, `extra`, `multilib`; yay/PySide6 ausentes.
+  A sessão via SSH era `tty`, não uma validação da sessão KDE.
+- Após liberar a inicialização e subir `graphical.target`, a sessão de
+  `liveuser` apresentou desktop KDE e o aplicativo CachyOS Hello. `loginctl`
+  confirmou `Desktop=KDE`, `Type=wayland`, `State=active`. Isso valida apenas
+  acesso ao live, não instalação persistente nem o ciclo de configurações.
+- Instalação persistente iniciada pelo Calamares oficial: Plasma Desktop,
+  Limine e Btrfs, somente no disco virtual vazio de 40 GiB (`/dev/vda` no
+  convidado). Conta sintética própria; credenciais privadas fora do repositório.
+  O Calamares apresentou conclusão sem erro e as partições foram conferidas;
+  o primeiro boot do sistema instalado ainda precisa ser verificado.
+- Instrumentação inicial do convidado: chave pública na home da conta de teste,
+  respeitando o subvolume Btrfs `@home`, e SSH habilitado no sistema instalado.
+  Chave pública do servidor conferida pelo console; volumes desmontados ao final.
+- A identificação precisa priorizar `/etc/os-release`: na instalação CachyOS,
+  ele declara `ID=cachyos`, enquanto `/usr/lib/os-release` mantém `ID=arch`.
+  Consultar somente o segundo arquivo classificaria incorretamente o ambiente.
+- O inventário **da ISO**, não de instalação validada, informa Plasma Workspace
+  6.7.4, Python 3.14.6, KConfig 6.28.0 e kernel linux-cachyos 7.1.6.
 
 ## Provas obrigatórias antes de avançar
 
