@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+build/
+dist/
+*.egg-info/
+
+# Dados reais não pertencem ao repositório, mesmo por acidente.
+*.qcow2
+*.iso
+*.iso.part
+*.fd
+*.sock
+*.pkg.tar.*

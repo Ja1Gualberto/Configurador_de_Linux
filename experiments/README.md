@@ -2,7 +2,7 @@
 
 Pasta reservada às provas da etapa 0 de [PLANO_DE_IMPLEMENTACAO.md](../PLANO_DE_IMPLEMENTACAO.md).
 
-Ainda não há experimentos implementados. Criar subpastas apenas quando as provas forem autorizadas, registrando objetivo, ambiente, procedimento, resultado e limitações.
+O [laboratório QEMU](vms/README.md) prepara discos, baixa ISOs com verificação SHA-256 e inicia VMs isoladas do armazenamento pessoal. A instalação dos convidados e as provas de KDE/GUI/privilégios ainda estão pendentes. Resultados e limites estão no [registro da etapa 0](../docs/validation/ETAPA_0.md).
 
 - Validar KDE, GUI e pacman/yay antes de consolidar a arquitetura.
 - Executar alterações reais apenas em VMs descartáveis com snapshots.

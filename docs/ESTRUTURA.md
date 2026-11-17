@@ -4,7 +4,7 @@
 
 Este esquema detalha a organização proposta em [PLANEJAMENTO.md](../PLANEJAMENTO.md), respeitando [REQUISITOS.md](../REQUISITOS.md) e as etapas de [PLANO_DE_IMPLEMENTACAO.md](../PLANO_DE_IMPLEMENTACAO.md).
 
-Somente as pastas principais e seus documentos de orientação foram criados. A árvore abaixo é uma **proposta de evolução**, não uma relação de módulos ou funcionalidades implementados. A stack permanece sujeita à validação da etapa 0.
+As pastas principais, seus documentos de orientação, `experiments/vms/lab.py` e `tests/test_vm_lab.py` foram criados. A árvore abaixo é uma **proposta de evolução**, não uma relação de módulos ou funcionalidades implementados. A stack permanece sujeita à validação da etapa 0. O [registro da validação](validation/ETAPA_0.md) acompanha os resultados.
 
 Os documentos de referência e as instruções para agentes permanecem na raiz para preservar os caminhos existentes.
 

@@ -5,7 +5,7 @@
 - Requisitos de produto: [REQUISITOS.md](REQUISITOS.md).
 - Orientações de contribuição e commits: [AGENTS.md](AGENTS.md).
 - Detalhamento das etapas e critérios de conclusão: [PLANO_DE_IMPLEMENTACAO.md](PLANO_DE_IMPLEMENTACAO.md).
-- Status: planejamento registrado; aplicação ainda não implementada.
+- Status: etapa 0 iniciada com [laboratório QEMU](experiments/vms/README.md); aplicação ainda não implementada. Acompanhar a [matriz de validação](docs/validation/ETAPA_0.md).
 - As tecnologias e os detalhes de arquitetura abaixo são propostas técnicas, sujeitos à validação da etapa 0. Não representam funcionalidades já disponíveis.
 
 ## 2. Objetivo e decisões confirmadas
@@ -61,7 +61,7 @@ Interface gráfica       Terminal
 
 A interface não executará alterações diretamente. Os serviços produzirão operações estruturadas e invocarão adaptadores especializados. A mesma operação deverá ter o mesmo significado no terminal e na interface gráfica.
 
-Estrutura interna sugerida, ainda não criada. As pastas principais contêm somente documentação de orientação; a organização atual e sua evolução estão detalhadas em [docs/ESTRUTURA.md](docs/ESTRUTURA.md).
+Estrutura interna da aplicação sugerida, ainda não criada. Há código de preparação do laboratório em `experiments/vms/` e testes isolados em `tests/`; a organização atual e sua evolução estão detalhadas em [docs/ESTRUTURA.md](docs/ESTRUTURA.md).
 
 ```text
 src/configurador_linux/

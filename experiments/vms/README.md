@@ -1,0 +1,95 @@
+# Laboratório QEMU — etapa 0
+
+Ferramenta de preparação do laboratório, **não um instalador do produto**.
+Utiliza Python 3.11+ (biblioteca padrão), QEMU com interface GTK, KVM e OVMF.
+No Arch/CachyOS, os pré-requisitos do host são `qemu-desktop` e `edk2-ovmf`.
+A instalação desses pacotes e atualizações do host exigem autorização própria.
+
+## Preparar
+
+Executar como usuário comum, na raiz do projeto:
+
+```bash
+python experiments/vms/lab.py prepare arch
+python experiments/vms/lab.py prepare cachyos
+python experiments/vms/lab.py download arch
+python experiments/vms/lab.py download cachyos
+```
+
+O armazenamento padrão é `~/.local/share/configurador-linux-lab`, com modo
+700, fora do repositório. Há dois discos QCOW2 expansíveis de 40 GiB e cópias
+individuais das variáveis UEFI. Não são usados discos físicos ou pastas
+compartilhadas. A rede é NAT de usuário, sem bridges ou serviços do host.
+O NAT permite conexões de saída; não é um isolamento completo de rede.
+SSH é encaminhado apenas em loopback: porta 2222 para Arch, 2223 para CachyOS;
+isso **não instala ou habilita SSH nos convidados**.
+
+As URLs e hashes foram obtidos das páginas oficiais em 17/11/2026:
+
+- [Arch — downloads](https://archlinux.org/download/), ISO 2026.11.01.
+- [CachyOS — downloads](https://cachyos.org/download/), Desktop 260809.
+- As fontes exatas dos SHA-256 estão em `IMAGES` no script.
+
+Downloads interrompidos permanecem em `.part`; somente o arquivo cujo
+SHA-256 confere pode ser iniciado. A verificação é de integridade com hash
+publicado por HTTPS; **assinaturas PGP ainda não são verificadas pelo script**.
+Um hash não estabelece sozinho confiança na origem. ISOs mais novas exigem
+revisar a fonte oficial e atualizar URL/hash juntos, nunca ignorar divergências.
+
+## Iniciar e instalar os convidados
+
+```bash
+python experiments/vms/lab.py run arch --installer
+```
+
+O comando mantém a VM aberta e consome 4 GiB de RAM e duas CPUs virtuais.
+Instalar Arch e KDE apenas no disco virtual. Desligar o convidado antes de
+iniciar a segunda VM:
+
+```bash
+python experiments/vms/lab.py run cachyos --installer
+```
+
+Escolher KDE Plasma no instalador CachyOS. **Criar o disco e abrir a ISO não
+significa que o sistema já está instalado.** O script não automatiza instalação,
+particionamento, contas de convidados ou autenticação. Nunca fornecer discos
+físicos ao QEMU. Não reutilizar senhas ou dados pessoais nos ambientes de teste.
+
+Depois da instalação, iniciar sem `--installer`. Antes das provas que alteram
+o convidado, desligá-lo e criar a baseline:
+
+```bash
+python experiments/vms/lab.py snapshot arch
+python experiments/vms/lab.py snapshot cachyos
+```
+
+A baseline inclui snapshot interno do disco e uma cópia das variáveis UEFI;
+o script recusa substituir uma baseline existente. Não é snapshot da RAM nem
+prova de que o ambiente está pronto. A recuperação do snapshot ainda é manual,
+offline, e deve restaurar o par disco/UEFI, não somente um deles.
+
+## Estado e desligamento
+
+```bash
+python experiments/vms/lab.py status arch
+python experiments/vms/lab.py shutdown arch
+```
+
+`shutdown` solicita desligamento por ACPI, sem forçar encerramento. Se o
+convidado não atender, desligá-lo pela sua interface; não interromper transações.
+Um lock mantém somente uma VM em execução **pelo script**. Iniciar QEMU
+manualmente contorna esse lock; não fazê-lo durante as provas.
+
+Sockets QMP/serial ficam na pasta privada de cada VM. São interfaces de controle
+locais, não endpoints de rede. O caminho não pode conter links simbólicos,
+vírgulas ou ultrapassar o limite de sockets Unix.
+
+## Verificação do código
+
+```bash
+python -m unittest discover -s tests -v
+git diff --check
+```
+
+Os testes usam arquivos sintéticos em diretórios temporários e comandos
+simulados. Não iniciam VMs, não instalam pacotes e não validam KDE real.

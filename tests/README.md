@@ -1,6 +1,18 @@
 # Testes
 
-Pasta reservada aos testes que acompanharão a implementação. Não há suíte nem comandos de testes configurados neste momento.
+## Laboratório da etapa 0
+
+Com Python 3.11+, executar na raiz:
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+`test_vm_lab.py` cobre caminhos inseguros, preservação de arquivos existentes,
+integridade da ISO e argumentos QEMU sem executar comandos reais de alteração.
+São testes do laboratório, não do futuro núcleo/GUI nem integração real KDE.
+
+Os testes da aplicação acompanharão sua implementação; ainda não há suíte do produto.
 
 Organização prevista:
 

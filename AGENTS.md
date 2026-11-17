@@ -50,7 +50,7 @@ Este projeto é um configurador Linux de pós-instalação baseado em presets. L
 
 ## Verificação
 
-No estado inicial há somente documentação: não existem comandos de build, lint ou testes da aplicação configurados. Não inventar comandos nem alegar que testes inexistentes passaram.
+A aplicação ainda não tem comandos de build, lint ou testes configurados. Para o laboratório da etapa 0 (Python 3.11+), o comando real é `python -m unittest discover -s tests -v`. A preparação/execução das VMs está documentada em `experiments/vms/README.md`; requer QEMU/KVM/OVMF e autorização para downloads e criação das VMs. Não instalar dependências automaticamente nem confundir esses testes com validação real do KDE ou testes do produto.
 
 Para alterações documentais:
 

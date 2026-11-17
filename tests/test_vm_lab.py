@@ -1,0 +1,126 @@
+"""Testes isolados: nenhum QEMU ou comando administrativo real é executado."""
+
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+SPEC = importlib.util.spec_from_file_location("lab", Path(__file__).resolve().parents[1] / "experiments/vms/lab.py")
+lab = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(lab)
+
+
+class LabTests(unittest.TestCase):
+    def test_project_directory_rejected(self):
+        with self.assertRaises(ValueError):
+            lab.laboratory(lab.PROJECT / "unsafe", create=True)
+
+    def test_existing_content_not_adopted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "personal.txt").touch()
+            with self.assertRaises(ValueError):
+                lab.laboratory(directory, create=True)
+
+    def test_managed_private_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = lab.laboratory(Path(directory) / "lab", create=True)
+            self.assertEqual(lab.laboratory(root), root)
+            self.assertEqual(root.stat().st_mode & 0o777, 0o700)
+
+    def test_symlink_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory, "target")
+            target.mkdir()
+            link = Path(directory, "link")
+            link.symlink_to(target, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                lab.laboratory(link, create=True)
+
+    def test_iso_symlink_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = lab.laboratory(Path(directory) / "lab", create=True)
+            target = Path(directory, "personal.iso")
+            target.write_bytes(b"data")
+            (root / lab.IMAGES["arch"]["filename"]).symlink_to(target)
+            with self.assertRaises(ValueError):
+                lab.download(root, "arch")
+            self.assertEqual(target.read_bytes(), b"data")
+
+    def test_corrupt_existing_iso_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = lab.laboratory(Path(directory) / "lab", create=True)
+            iso = root / lab.IMAGES["arch"]["filename"]
+            iso.write_bytes(b"invalid")
+            with patch.object(lab.subprocess, "run") as run:
+                with self.assertRaises(ValueError):
+                    lab.download(root, "arch")
+                run.assert_not_called()
+            self.assertEqual(iso.read_bytes(), b"invalid")
+
+    def test_command_has_no_host_share_or_physical_disk(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = lab.command(Path(directory), "arch", False)
+            text = " ".join(args)
+            self.assertIn("127.0.0.1:2222", text)
+            self.assertIn("4096", args)
+            self.assertNotIn("-virtfs", args)
+            self.assertNotIn("/dev/", text)
+            self.assertNotIn("sudo", text)
+
+    def test_unverified_iso_cannot_boot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            iso = Path(directory, lab.IMAGES["cachyos"]["filename"])
+            iso.write_bytes(b"invalid")
+            with self.assertRaises(ValueError):
+                lab.command(Path(directory), "cachyos", True)
+
+    def test_root_refused(self):
+        with patch.object(lab.os, "geteuid", return_value=0):
+            with self.assertRaises(SystemExit), patch.object(lab.subprocess, "run") as run:
+                lab.main(["prepare", "arch"])
+            run.assert_not_called()
+
+    def test_non_private_directory_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = lab.laboratory(Path(directory) / "lab", create=True)
+            root.chmod(0o755)
+            with self.assertRaises(ValueError):
+                lab.laboratory(root)
+
+    def test_single_vm_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = lab.laboratory(Path(directory) / "lab", create=True)
+            with (root / ".vm.lock").open("a") as lock:
+                lab.fcntl.flock(lock, lab.fcntl.LOCK_EX | lab.fcntl.LOCK_NB)
+                with patch.object(lab.subprocess, "run") as run:
+                    self.assertEqual(lab.main(["run", "arch", "--directory", str(root)]), 1)
+                run.assert_not_called()
+
+    def test_failed_download_does_not_create_final_iso(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = lab.laboratory(Path(directory) / "lab", create=True)
+            partial = root / (lab.IMAGES["arch"]["filename"] + ".part")
+            partial.write_bytes(b"incomplete")
+            with patch.object(lab.subprocess, "run"):
+                with self.assertRaises(ValueError):
+                    lab.download(root, "arch")
+            self.assertTrue(partial.exists())
+            self.assertFalse((root / lab.IMAGES["arch"]["filename"]).exists())
+
+    def test_external_backing_disk_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = lab.laboratory(Path(directory) / "lab", create=True)
+            vm = root / "arch"
+            vm.mkdir()
+            (vm / "system.qcow2").touch()
+            info = b'{"format":"qcow2", "virtual-size":42949672960, "backing-filename":"/dev/sda"}'
+            with patch.object(lab.subprocess, "check_output", return_value=info):
+                with self.assertRaises(ValueError):
+                    lab.prepare(root, "arch")
+            self.assertFalse((vm / "OVMF_VARS.fd").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

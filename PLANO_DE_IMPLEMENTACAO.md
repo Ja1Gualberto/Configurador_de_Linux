@@ -5,7 +5,7 @@
 - Requisitos: [REQUISITOS.md](REQUISITOS.md).
 - Estratégia técnica: [PLANEJAMENTO.md](PLANEJAMENTO.md).
 - Orientações de contribuição: [AGENTS.md](AGENTS.md).
-- Status: plano proposto; implementação não iniciada.
+- Status: etapa 0 iniciada, com preparação do laboratório; validações reais pendentes. Etapas 1 e 2 autorizadas, condicionadas à aprovação da etapa 0. Ver [registro da validação](docs/validation/ETAPA_0.md).
 
 Este documento detalha as etapas 0 a 7 do planejamento em entregas pequenas e verificáveis. Não substitui os requisitos nem consolida tecnologias ainda sujeitas à validação técnica.
 
