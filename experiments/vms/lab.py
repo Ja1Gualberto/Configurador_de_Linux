@@ -10,6 +10,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -102,7 +103,41 @@ def prepare(root, distro):
     print(f"{distro}: disco e UEFI preparados em {vm}", flush=True)
 
 
-def command(root, distro, installer):
+def seed(root, distro):
+    if distro != "arch":
+        raise ValueError("Cloud-init desta prova só foi previsto para a ISO oficial Arch.")
+    vm = safe_path(root / distro)
+    image = safe_path(vm / "cloud-seed.img")
+    key = safe_path(vm / "lab_ed25519")
+    public = safe_path(vm / "lab_ed25519.pub")
+    if image.exists():
+        raise ValueError("Seed já existe; não será sobrescrito.")
+    if not key.exists():
+        if public.exists():
+            raise ValueError("Chave pública existente sem o par privado; investigar antes de continuar.")
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "configurador-lab", "-f", str(key)], check=True)
+    public_key = public.read_text().strip()
+    if not public_key.startswith("ssh-ed25519 ") or "\n" in public_key:
+        raise ValueError("Chave pública de laboratório inválida.")
+    with tempfile.TemporaryDirectory(dir=vm, prefix="seed-") as temporary:
+        temporary = Path(temporary)
+        (temporary / "user-data").write_text(
+            "#cloud-config\ndisable_root: false\nssh_pwauth: false\nusers:\n"
+            "  - name: root\n    ssh_authorized_keys:\n      - " + public_key + "\n"
+        )
+        (temporary / "meta-data").write_text(
+            "instance-id: configurador-arch-live-20261101\nlocal-hostname: arch-live-lab\n"
+        )
+        disk = temporary / "cloud-seed.img"
+        with disk.open("xb") as stream:
+            stream.truncate(4 * 1024**2)
+        subprocess.run(["mformat", "-i", str(disk), "-v", "CIDATA", "-T", "8192", "::"], check=True)
+        subprocess.run(["mcopy", "-i", str(disk), str(temporary / "user-data"), str(temporary / "meta-data"), "::"], check=True)
+        disk.rename(image)
+    print("Seed Arch criado; chave exclusiva do laboratório, fora do Git.")
+
+
+def command(root, distro, installer, cloud_init=False):
     vm = safe_path(root / distro)
     args = [
         "qemu-system-x86_64", "-name", f"configurador-{distro}",
@@ -124,6 +159,13 @@ def command(root, distro, installer):
         args += ["-drive", f"media=cdrom,format=raw,readonly=on,file={iso}", "-boot", "order=d"]
     else:
         args += ["-boot", "order=c"]
+    if cloud_init:
+        if distro != "arch" or not installer:
+            raise ValueError("Seed permitido apenas no boot da ISO Arch.")
+        image = safe_path(vm / "cloud-seed.img")
+        if not image.is_file():
+            raise ValueError("Crie primeiro o seed Arch com a ação seed.")
+        args += ["-drive", f"if=virtio,format=raw,readonly=on,file={image}"]
     return args
 
 
@@ -146,10 +188,11 @@ def qmp(root, distro, operation):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["download", "prepare", "run", "status", "shutdown", "snapshot"])
+    parser.add_argument("action", choices=["download", "prepare", "seed", "run", "status", "shutdown", "snapshot"])
     parser.add_argument("distro", choices=IMAGES)
     parser.add_argument("--directory", type=Path, default=DEFAULT_DIRECTORY)
     parser.add_argument("--installer", action="store_true", help="Iniciar pela ISO oficial")
+    parser.add_argument("--cloud-init", action="store_true", help="Anexar seed SSH à ISO Arch")
     args = parser.parse_args(argv)
     if os.geteuid() == 0:
         parser.error("Execute como usuário comum, nunca como root.")
@@ -170,6 +213,8 @@ def main(argv=None):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 if args.action == "prepare":
                     prepare(root, args.distro)
+                elif args.action == "seed":
+                    seed(root, args.distro)
                 elif args.action == "snapshot":
                     vm = safe_path(root / args.distro)
                     # Apenas offline; manter o par disco + variáveis UEFI.
@@ -182,7 +227,7 @@ def main(argv=None):
                     print("Baseline offline criada; isso não comprova instalação ou validação do KDE.")
                 elif args.action == "run":
                     prepare(root, args.distro)
-                    subprocess.run(command(root, args.distro, args.installer), check=True)
+                    subprocess.run(command(root, args.distro, args.installer, args.cloud_init), check=True)
         return 0
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Erro: {error}", file=sys.stderr)

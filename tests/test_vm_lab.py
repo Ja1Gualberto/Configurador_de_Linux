@@ -1,6 +1,8 @@
 """Testes isolados: nenhum QEMU ou comando administrativo real é executado."""
 
 import importlib.util
+import io
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import tempfile
 import unittest
@@ -78,7 +80,7 @@ class LabTests(unittest.TestCase):
 
     def test_root_refused(self):
         with patch.object(lab.os, "geteuid", return_value=0):
-            with self.assertRaises(SystemExit), patch.object(lab.subprocess, "run") as run:
+            with self.assertRaises(SystemExit), patch.object(lab.subprocess, "run") as run, redirect_stderr(io.StringIO()):
                 lab.main(["prepare", "arch"])
             run.assert_not_called()
 
@@ -94,7 +96,7 @@ class LabTests(unittest.TestCase):
             root = lab.laboratory(Path(directory) / "lab", create=True)
             with (root / ".vm.lock").open("a") as lock:
                 lab.fcntl.flock(lock, lab.fcntl.LOCK_EX | lab.fcntl.LOCK_NB)
-                with patch.object(lab.subprocess, "run") as run:
+                with patch.object(lab.subprocess, "run") as run, redirect_stderr(io.StringIO()):
                     self.assertEqual(lab.main(["run", "arch", "--directory", str(root)]), 1)
                 run.assert_not_called()
 
@@ -120,6 +122,42 @@ class LabTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     lab.prepare(root, "arch")
             self.assertFalse((vm / "OVMF_VARS.fd").exists())
+
+    def test_cachyos_seed_not_assumed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                lab.seed(Path(directory), "cachyos")
+
+    def test_existing_seed_preserved(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            vm = root / "arch"
+            vm.mkdir()
+            image = vm / "cloud-seed.img"
+            image.write_bytes(b"original")
+            with self.assertRaises(ValueError):
+                lab.seed(root, "arch")
+            self.assertEqual(image.read_bytes(), b"original")
+
+    def test_seed_contains_only_public_key(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            vm = root / "arch"
+            vm.mkdir()
+            (vm / "lab_ed25519").write_text("synthetic-private-content")
+            (vm / "lab_ed25519.pub").write_text("ssh-ed25519 SYNTHETIC test-fixture\n")
+            observed = []
+
+            def run(args, **kwargs):
+                if args[0] == "mcopy":
+                    observed.append(Path(args[3]).read_text())
+
+            with patch.object(lab.subprocess, "run", side_effect=run), redirect_stdout(io.StringIO()):
+                lab.seed(root, "arch")
+            self.assertIn("ssh-ed25519 SYNTHETIC", observed[0])
+            self.assertNotIn("synthetic-private-content", observed[0])
+            self.assertIn("ssh_pwauth: false", observed[0])
+            self.assertEqual((vm / "cloud-seed.img").stat().st_size, 4 * 1024**2)
 
 
 if __name__ == "__main__":

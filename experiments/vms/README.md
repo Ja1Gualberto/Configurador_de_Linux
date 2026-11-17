@@ -68,7 +68,31 @@ o script recusa substituir uma baseline existente. Não é snapshot da RAM nem
 prova de que o ambiente está pronto. A recuperação do snapshot ainda é manual,
 offline, e deve restaurar o par disco/UEFI, não somente um deles.
 
-## Estado e desligamento
+## Acesso e controle
+
+### Acesso automatizável à ISO Arch
+
+A ISO oficial Arch possui cloud-init. Opcionalmente preparar um seed NoCloud
+FAT com **somente uma chave pública nova e exclusiva do laboratório**:
+
+```bash
+python experiments/vms/lab.py seed arch
+python experiments/vms/lab.py run arch --installer --cloud-init
+```
+
+Requer `mformat`/`mcopy` (mtools) e `ssh-keygen`, já disponíveis no host inspecionado.
+A chave privada fica somente em `~/.local/share/configurador-linux-lab/arch/`,
+sem senha, sob a pasta privada. Não a reutilizar ou publicar. O seed permite
+acesso root **ao live Arch convidado**, não executa instalação nem administra o
+host. A GUI do produto continuará proibida como root. A integração cloud-init
+deve ser verificada no boot real; não é presumida para a ISO CachyOS.
+
+Depois do boot, autenticar usando o arquivo de chave exclusivo e registrar a
+chave do servidor em um `known_hosts` próprio do laboratório. Nunca desabilitar
+a verificação de chave SSH para contornar divergências. Antes de instalar o
+convidado, conferir que o acesso é à VM descartável esperada.
+
+### Operações QMP
 
 ```bash
 python experiments/vms/lab.py status arch

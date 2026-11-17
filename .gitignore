@@ -12,4 +12,8 @@ dist/
 *.iso.part
 *.fd
 *.sock
+*.img
 *.pkg.tar.*
+lab_ed25519
+lab_ed25519.pub
+known_hosts
