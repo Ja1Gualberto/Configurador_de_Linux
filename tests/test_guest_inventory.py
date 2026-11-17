@@ -38,6 +38,14 @@ class InventoryTests(unittest.TestCase):
         self.assertFalse(any(value in str(data) for value in environment.values()))
         self.assertNotIn("private", str(data))
 
+    def test_plasma_version_does_not_start_graphical_shell(self):
+        with patch.object(inventory, "output", return_value={"available": False}) as output:
+            with patch.object(inventory.platform, "freedesktop_os_release", return_value={"ID": "arch"}):
+                inventory.inventory()
+        commands = [call.args[0] for call in output.call_args_list]
+        self.assertIn(["pacman", "-Q", "plasma-workspace"], commands)
+        self.assertFalse(any(command[0] == "plasmashell" for command in commands))
+
 
 if __name__ == "__main__":
     unittest.main()

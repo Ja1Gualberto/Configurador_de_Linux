@@ -26,7 +26,9 @@ def inventory():
         "session_type": os.environ.get("XDG_SESSION_TYPE"),
         "desktop": os.environ.get("XDG_CURRENT_DESKTOP"),
         "virtualization": output(["systemd-detect-virt", "--vm"]),
-        "plasma": output(["plasmashell", "--version"]),
+        # O executável plasmashell pode inicializar Qt até com --version e
+        # abortar via SSH sem display; consultar o pacote não abre uma GUI.
+        "plasma": output(["pacman", "-Q", "plasma-workspace"]),
         "python": platform.python_version(),
         "packages": output(["pacman", "-Q", "python-pyside6", "qt6-base", "plasma-workspace", "yay"]),
         "repositories": output(["pacman-conf", "--repo-list"]),
