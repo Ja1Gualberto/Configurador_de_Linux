@@ -65,6 +65,10 @@ em ambos os convidados, conforme o planejamento.
 - Instrumentação inicial do convidado: chave pública na home da conta de teste,
   respeitando o subvolume Btrfs `@home`, e SSH habilitado no sistema instalado.
   Chave pública do servidor conferida pelo console; volumes desmontados ao final.
+- Antes do primeiro boot, `limine.conf` e `etc/default/limine` foram inspecionados
+  com volumes montados somente para leitura: não continham `systemd.debug_shell`
+  nem parâmetros `archisobasedir`. O console administrativo do live não foi
+  incorporado a essas configurações do sistema instalado.
 - A identificação precisa priorizar `/etc/os-release`: na instalação CachyOS,
   ele declara `ID=cachyos`, enquanto `/usr/lib/os-release` mantém `ID=arch`.
   Consultar somente o segundo arquivo classificaria incorretamente o ambiente.
