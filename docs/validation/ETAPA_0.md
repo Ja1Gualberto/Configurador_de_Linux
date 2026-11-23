@@ -28,7 +28,7 @@ em ambos os convidados, conforme o planejamento.
 | ISO selecionada | Arch 2026.11.01 | CachyOS Desktop 260809 |
 | Arquitetura proposta | x86_64 | x86_64, CPU host para extensões necessárias |
 | ISO baixada e hash verificado | Sim; retomado após reinício do servidor | Sim |
-| Instalação persistente | Pendente | Boot pelo disco virtual confirmado (kernel 7.3.4-1-cachyos, Btrfs `@`) |
+| Instalação persistente | Em execução no disco virtual com `pacstrap` | Boot pelo disco virtual confirmado (kernel 7.3.4-1-cachyos, Btrfs `@`) |
 | Versão do Plasma/Qt/Python | A registrar no convidado | 6.8.3 / 6.12.0 / 3.14.10 |
 | Sessão gráfica | A registrar no convidado | KDE Wayland ativa na conta de teste |
 | Repositórios | A registrar no convidado | `cachyos-v3`, `cachyos-extra-v3`, `cachyos-core-v3`, `cachyos`, `core`, `extra`, `multilib` |
@@ -85,6 +85,21 @@ em ambos os convidados, conforme o planejamento.
   Ferramentas KDE, pacman e pkexec presentes; PySide6 e yay ainda ausentes.
 - Desligado normalmente pelo systemd do convidado; snapshot `baseline`
   criado offline com cópia das variáveis UEFI. Provas funcionais ainda pendentes.
+
+### Preparação do Arch (23/11/2026)
+
+- A tentativa de boot pelo firmware terminou em PXE, sem iniciar a ISO.
+  O boot direto com kernel e initramfs extraídos da mesma ISO oficial
+  verificada chegou ao shell serial do live. Confirmados `ID=arch`, KVM e a
+  ISO montada somente para leitura antes de tocar no disco virtual.
+- O assistente `systemd-firstboot` também reteve serviços no live Arch,
+  mesmo com `systemd.firstboot=off`. Após parar o assistente nessa sessão,
+  o SSH funcionou com chave exclusiva e identidade do servidor conferida no
+  console. O lançador passou a usar uma máscara explícita apenas no boot de
+  diagnóstico; a nova opção ainda não foi exercitada em outro boot real.
+- `pacstrap` iniciou o provisionamento do Plasma, do gerenciador de login e
+  de `pyside6` no único disco gravável do convidado, antes vazio, de 40 GiB.
+  O primeiro boot pelo disco, a sessão e o snapshot ainda estão pendentes.
 
 ## Provas obrigatórias antes de avançar
 

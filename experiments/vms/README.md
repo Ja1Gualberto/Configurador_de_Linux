@@ -118,9 +118,10 @@ Sockets QMP/serial ficam na pasta privada de cada VM. São interfaces de control
 locais, não endpoints de rede. O caminho não pode conter links simbólicos,
 vírgulas ou ultrapassar o limite de sockets Unix.
 
-### Diagnóstico do live CachyOS
+### Diagnóstico das ISOs live
 
-Se a sessão live falhar, há um modo **exclusivo do laboratório**:
+Se a sessão live falhar, há um modo **exclusivo do laboratório** (`arch` ou
+`cachyos`):
 
 ```bash
 python experiments/vms/lab.py run cachyos --installer --debug-console
@@ -129,13 +130,14 @@ python experiments/vms/lab.py run cachyos --installer --debug-console
 Ele extrai apenas kernel/initramfs de caminhos fixos da ISO verificada e inicia
 o live em modo texto, sem copiar a ISO para RAM. Abre um shell administrativo
 no socket serial privado, apenas para diagnosticar/provisionar o convidado.
+Inibe o assistente interativo `systemd-firstboot` nessa inicialização do live.
 **Não usar com dados pessoais ou fora da VM descartável.** Não é mecanismo de
 autorização do produto e não valida PolicyKit. A GUI e construção AUR continuam
 obrigatoriamente como usuário comum.
 
 O modo exige `bsdtar`, já disponível no host. Não altera a ISO, o kernel do host
-ou serviços do host. Não é permitido sem `--installer`, e ainda não foi
-investigado para a ISO Arch. O acesso serial/QMP é local à pasta privada do lab.
+ou serviços do host. Não é permitido sem `--installer`. O acesso serial/QMP
+é local à pasta privada do lab.
 
 A função auxiliar de teclado apenas produz eventos; o controlador PS/2 pode
 descartar uma sequência enviada em lote. Na preparação interativa, cadenciar

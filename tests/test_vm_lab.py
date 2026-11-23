@@ -153,8 +153,25 @@ class LabTests(unittest.TestCase):
             parameters = args[args.index("-append") + 1]
             self.assertIn("systemd.unit=multi-user.target", parameters)
             self.assertIn("systemd.debug_shell=ttyS0", parameters)
-            self.assertIn("systemd.firstboot=off", parameters)
+            self.assertIn("systemd.mask=systemd-firstboot.service", parameters)
             self.assertNotIn("copytoram", parameters)
+
+    def test_arch_debug_console_uses_arch_iso_identifier(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(lab, "digest", return_value=lab.IMAGES["arch"]["sha256"]):
+                with patch.object(lab, "live_boot_files", return_value=[root / "kernel", root / "initrd"]):
+                    args = lab.command(root, "arch", True, debug_console=True)
+            self.assertIn("archisosearchuuid=2026-11-01-08-42-25-00", args[args.index("-append") + 1])
+
+    def test_unverified_iso_cannot_extract_debug_kernel(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / lab.IMAGES["arch"]["filename"]).write_bytes(b"invalid")
+            with patch.object(lab, "live_boot_files") as extract:
+                with self.assertRaises(ValueError):
+                    lab.command(root, "arch", True, debug_console=True)
+                extract.assert_not_called()
 
     def test_qmp_arguments_are_only_sent_with_operation(self):
         with tempfile.TemporaryDirectory() as directory:

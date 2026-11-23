@@ -22,6 +22,8 @@ IMAGES = {
         "sha256": "01bcdcf01af2f7d58f2794899c834770d25c9bfc945bd092b32bb66672a4a216",
         "source": "https://archlinux.org/iso/2026.11.01/sha256sums.txt",
         "port": 2222,
+        "kernel": "linux",
+        "boot_uuid": "2026-11-01-08-42-25-00",
     },
     "cachyos": {
         "filename": "cachyos-desktop-linux-260809.iso",
@@ -29,6 +31,8 @@ IMAGES = {
         "sha256": "959f6577f45e25ee9fd8c220fd221b08e4ea79412c7315c0f922dd6d86d5e33c",
         "source": "https://iso.cachyos.org/desktop/260809/cachyos-desktop-linux-260809.iso.sha256",
         "port": 2223,
+        "kernel": "linux-cachyos",
+        "boot_uuid": "2026-08-09-15-47-03-00",
     },
 }
 MARKER = "configurador-linux-lab-v1\n"
@@ -138,17 +142,15 @@ def seed(root, distro):
 
 
 def live_boot_files(root, distro):
-    if distro != "cachyos":
-        raise ValueError("Boot direto ainda não investigado nesta ISO.")
-    iso = safe_path(root / IMAGES[distro]["filename"])
-    if digest(iso) != IMAGES[distro]["sha256"]:
-        raise ValueError("ISO não verificada.")
+    image = IMAGES[distro]
+    iso = safe_path(root / image["filename"])
+    kernel = image["kernel"]
     vm = safe_path(root / distro)
     results = []
     with tempfile.TemporaryDirectory(dir=vm, prefix="boot-") as temporary:
         for source, name in (
-            ("arch/boot/x86_64/vmlinuz-linux-cachyos", "live-vmlinuz"),
-            ("arch/boot/x86_64/initramfs-linux-cachyos.img", "live-initramfs"),
+            (f"arch/boot/x86_64/vmlinuz-{kernel}", "live-vmlinuz"),
+            (f"arch/boot/x86_64/initramfs-{kernel}.img", "live-initramfs"),
         ):
             extracted = Path(temporary) / name
             with extracted.open("xb") as stream:
@@ -199,10 +201,10 @@ def command(root, distro, installer, cloud_init=False, debug_console=False):
         # Sem copytoram: manter a ISO no disco, poupando a RAM do convidado.
         args += [
             "-kernel", str(kernel), "-initrd", str(initrd), "-append",
-            "archisobasedir=arch archisosearchuuid=2026-08-09-15-47-03-00 "
+            f"archisobasedir=arch archisosearchuuid={IMAGES[distro]['boot_uuid']} "
             "cow_spacesize=2G module_blacklist=pcspkr console=tty0 console=ttyS0,115200 "
             "systemd.debug_shell=ttyS0 systemd.mask=serial-getty@ttyS0.service "
-            "systemd.unit=multi-user.target systemd.firstboot=off",
+            "systemd.unit=multi-user.target systemd.mask=systemd-firstboot.service",
         ]
     return args
 
@@ -263,7 +265,7 @@ def main(argv=None):
     parser.add_argument("--directory", type=Path, default=DEFAULT_DIRECTORY)
     parser.add_argument("--installer", action="store_true", help="Iniciar pela ISO oficial")
     parser.add_argument("--cloud-init", action="store_true", help="Anexar seed SSH à ISO live")
-    parser.add_argument("--debug-console", action="store_true", help="Console root serial do live CachyOS, sem GUI")
+    parser.add_argument("--debug-console", action="store_true", help="Console root serial da ISO live, sem GUI")
     args = parser.parse_args(argv)
     if os.geteuid() == 0:
         parser.error("Execute como usuário comum, nunca como root.")
