@@ -28,11 +28,11 @@ em ambos os convidados, conforme o planejamento.
 | ISO selecionada | Arch 2026.11.01 | CachyOS Desktop 260809 |
 | Arquitetura proposta | x86_64 | x86_64, CPU host para extensões necessárias |
 | ISO baixada e hash verificado | Sim; retomado após reinício do servidor | Sim |
-| Instalação persistente | Em execução no disco virtual com `pacstrap` | Boot pelo disco virtual confirmado (kernel 7.3.4-1-cachyos, Btrfs `@`) |
-| Versão do Plasma/Qt/Python | A registrar no convidado | 6.8.3 / 6.12.0 / 3.14.10 |
-| Sessão gráfica | A registrar no convidado | KDE Wayland ativa na conta de teste |
-| Repositórios | A registrar no convidado | `cachyos-v3`, `cachyos-extra-v3`, `cachyos-core-v3`, `cachyos`, `core`, `extra`, `multilib` |
-| Snapshot baseline pós-instalação | Pendente | Criado offline após o primeiro boot |
+| Instalação persistente | Boot pelo disco virtual confirmado (kernel 7.3.5-arch1-1, ext4) | Boot pelo disco virtual confirmado (kernel 7.3.4-1-cachyos, Btrfs `@`) |
+| Versão do Plasma/Qt/Python | 6.8.3 / 6.12.0 / 3.14.10 | 6.8.3 / 6.12.0 / 3.14.10 |
+| Sessão gráfica | KDE Wayland ativa na conta de teste | KDE Wayland ativa na conta de teste |
+| Repositórios | `core`, `extra` | `cachyos-v3`, `cachyos-extra-v3`, `cachyos-core-v3`, `cachyos`, `core`, `extra`, `multilib` |
+| Snapshot baseline pós-instalação | Criado offline após o primeiro boot | Criado offline após o primeiro boot |
 
 ### Investigação do live CachyOS (ainda não aprovado)
 
@@ -97,9 +97,29 @@ em ambos os convidados, conforme o planejamento.
   o SSH funcionou com chave exclusiva e identidade do servidor conferida no
   console. O lançador passou a usar uma máscara explícita apenas no boot de
   diagnóstico; a nova opção ainda não foi exercitada em outro boot real.
-- `pacstrap` iniciou o provisionamento do Plasma, do gerenciador de login e
-  de `pyside6` no único disco gravável do convidado, antes vazio, de 40 GiB.
-  O primeiro boot pelo disco, a sessão e o snapshot ainda estão pendentes.
+- `pacstrap` instalou Plasma, gerenciador de login e `pyside6` no único disco
+  gravável do convidado, antes vazio, de 40 GiB. A configuração parou ao
+  habilitar a unidade incorreta `plasma-login-manager.service`.
+- O pacote fornece `plasmalogin.service`. A preparação foi retomada a partir
+  desse ponto, sem reinstalar pacotes nem reparticionar. O sistema iniciou
+  com systemd-boot sem ISO, com raiz em `/dev/vda2` (ext4) e acesso SSH
+  verificado por chave como usuário comum.
+- Login gráfico confirmado em `loginctl` (`Desktop=KDE`, `Type=wayland`,
+  `State=active`). PySide6 6.12.0, ferramentas KDE, pacman e pkexec presentes;
+  yay ausente. Snapshot criado após desligamento normal pelo systemd.
+
+### Prova gráfica em sessão real
+
+| Checagem | Arch + KDE Wayland | CachyOS + KDE Wayland |
+| --- | --- | --- |
+| Abrir a prova PySide6 como usuário comum | Aprovada, PySide6 6.12.0 | Pendente |
+| Recusar a execução | A tarefa não iniciou | Pendente |
+| Progresso e janela responsiva | Janela movida durante o progresso; chegou a 100% | Pendente |
+| Erro controlado | Aviso exibido na falha simulada perto de 40% | Pendente |
+| Cancelar e fechar | Botão cancela; fechar durante a tarefa pede cancelamento e a janela pode ser fechada depois | Pendente |
+
+Foi exercitado o [protótipo de GUI](../../experiments/gui/README.md);
+as tarefas da prova são simuladas, não operações de configuração ou pacotes.
 
 ## Provas obrigatórias antes de avançar
 
@@ -119,7 +139,8 @@ Para **cada** distribuição, registrar versões, procedimento, resultado e limi
 ## Decisões ainda abertas
 
 - Prova de GUI implementada em `experiments/gui/probe.py`; teste offscreen
-  separado da validação real dos convidados. Diagnóstico somente leitura em
+  separado da prova em sessão real do Arch e da prova ainda pendente no
+  CachyOS. Diagnóstico somente leitura em
   `experiments/vms/guest_inventory.py`, sem usuário, hostname ou pasta pessoal.
 - Teste offscreen aprovado no host com Python 3.14.10, PySide6 6.12.0 e Qt
   6.12.0, usando tarefa e decisões simuladas. Não confirma essas versões como
