@@ -30,7 +30,7 @@ def inventory():
         # abortar via SSH sem display; consultar o pacote não abre uma GUI.
         "plasma": output(["pacman", "-Q", "plasma-workspace"]),
         "python": platform.python_version(),
-        "packages": output(["pacman", "-Q", "python-pyside6", "qt6-base", "plasma-workspace", "yay"]),
+        "packages": output(["pacman", "-Q", "pyside6", "qt6-base", "plasma-workspace", "yay"]),
         "repositories": output(["pacman-conf", "--repo-list"]),
         "tools": {name: bool(shutil.which(name)) for name in (
             "kreadconfig6", "kwriteconfig6", "plasma-apply-colorscheme",

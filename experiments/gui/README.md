@@ -10,7 +10,7 @@ Não captura/aplica preferências, não instala pacotes e não pede senha.
 Somente em VM descartável autorizada, com sessão KDE aberta e snapshot:
 
 ```bash
-sudo pacman -Syu --needed python python-pyside6
+sudo pacman -Syu --needed python pyside6
 python experiments/gui/probe.py
 ```
 

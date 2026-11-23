@@ -18,7 +18,7 @@ def main():
             QPushButton, QVBoxLayout, QWidget,
         )
     except ImportError:
-        sys.exit("PySide6 ausente. Instale python-pyside6 somente na VM autorizada.")
+        sys.exit("PySide6 ausente. Instale pyside6 somente na VM autorizada.")
 
     class Worker(QThread):
         progress = Signal(int)
