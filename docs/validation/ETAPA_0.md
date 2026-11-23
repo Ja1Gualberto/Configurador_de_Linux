@@ -28,11 +28,11 @@ em ambos os convidados, conforme o planejamento.
 | ISO selecionada | Arch 2026.11.01 | CachyOS Desktop 260809 |
 | Arquitetura proposta | x86_64 | x86_64, CPU host para extensões necessárias |
 | ISO baixada e hash verificado | Sim; retomado após reinício do servidor | Sim |
-| Instalação persistente | Pendente | Calamares informou conclusão; primeiro boot pendente |
-| Versão do Plasma/Qt/Python | A registrar no convidado | A registrar no convidado |
-| Sessão gráfica | A registrar no convidado | A registrar no convidado |
-| Repositórios | A registrar no convidado | A registrar no convidado |
-| Snapshot baseline pós-instalação | Pendente | Pendente |
+| Instalação persistente | Pendente | Boot pelo disco virtual confirmado (kernel 7.3.4-1-cachyos, Btrfs `@`) |
+| Versão do Plasma/Qt/Python | A registrar no convidado | 6.8.3 / 6.12.0 / 3.14.10 |
+| Sessão gráfica | A registrar no convidado | KDE Wayland ativa na conta de teste |
+| Repositórios | A registrar no convidado | `cachyos-v3`, `cachyos-extra-v3`, `cachyos-core-v3`, `cachyos`, `core`, `extra`, `multilib` |
+| Snapshot baseline pós-instalação | Pendente | Criado offline após o primeiro boot |
 
 ### Investigação do live CachyOS (ainda não aprovado)
 
@@ -60,8 +60,7 @@ em ambos os convidados, conforme o planejamento.
 - Instalação persistente iniciada pelo Calamares oficial: Plasma Desktop,
   Limine e Btrfs, somente no disco virtual vazio de 40 GiB (`/dev/vda` no
   convidado). Conta sintética própria; credenciais privadas fora do repositório.
-  O Calamares apresentou conclusão sem erro e as partições foram conferidas;
-  o primeiro boot do sistema instalado ainda precisa ser verificado.
+  O Calamares apresentou conclusão sem erro e as partições foram conferidas.
 - Instrumentação inicial do convidado: chave pública na home da conta de teste,
   respeitando o subvolume Btrfs `@home`, e SSH habilitado no sistema instalado.
   Chave pública do servidor conferida pelo console; volumes desmontados ao final.
@@ -74,6 +73,18 @@ em ambos os convidados, conforme o planejamento.
   Consultar somente o segundo arquivo classificaria incorretamente o ambiente.
 - O inventário **da ISO**, não de instalação validada, informa Plasma Workspace
   6.7.4, Python 3.14.6, KConfig 6.28.0 e kernel linux-cachyos 7.1.6.
+
+### Primeiro boot do CachyOS instalado (23/11/2026)
+
+- Iniciado sem ISO, com raiz em `/dev/vda2[/@]` e sessão Plasma Wayland
+  ativa (`loginctl`). Nenhum parâmetro de diagnóstico do live estava em uso.
+- O UFW do convidado bloqueava o SSH. A regra limita a origem a `10.0.2.2`
+  e o destino a `22/tcp`; o encaminhamento do QEMU continua apenas em
+  `127.0.0.1`. O firewall do host não foi alterado.
+- O acesso por chave com verificação estrita funcionou como usuário comum.
+  Ferramentas KDE, pacman e pkexec presentes; PySide6 e yay ainda ausentes.
+- Desligado normalmente pelo systemd do convidado; snapshot `baseline`
+  criado offline com cópia das variáveis UEFI. Provas funcionais ainda pendentes.
 
 ## Provas obrigatórias antes de avançar
 
