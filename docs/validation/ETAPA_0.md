@@ -121,6 +121,32 @@ em ambos os convidados, conforme o planejamento.
 Foi exercitado o [protótipo de GUI](../../experiments/gui/README.md);
 as tarefas da prova são simuladas, não operações de configuração ou pacotes.
 
+### Provas de preferências no Arch + KDE Wayland
+
+- Cores: como usuário comum, o esquema efetivo inicial era `BreezeLight`,
+  embora `General/ColorScheme` não estivesse escrito. Fiz backup privado de
+  `kdeglobals`, apliquei `BreezeDark` na sessão e verifiquei o esquema em
+  `plasma-apply-colorscheme --list-schemes` e `kreadconfig6`. Reaplicar não
+  mudou os bytes. Restaurei `BreezeLight`, conferi o estado efetivo e a
+  igualdade byte a byte com o backup. Não inspecionei todos os aplicativos
+  já abertos nem fiz logout durante a prova.
+- Ícones e fonte: `Icons/Theme` e `General/font` foram lidos e escritos via
+  KConfig em área temporária, com preservação de outra chave e restauração.
+  Mudança visual, notificação e reaplicação na sessão real ainda pendentes.
+- Wallpaper: a API D-Bus `wallpaper(uint)` respondeu para a tela 0 com
+  `wallpaperPlugin=org.kde.image` e `Image` vazio; `kreadconfig6` também não
+  encontrou a chave local `Image`. A ferramenta de escrita documenta aceitar
+  imagem ou pacote instalado; escrita, restauração do padrão e múltiplas
+  telas ainda não testadas.
+- Procedimento isolado e limites: [provas KDE](../../experiments/kde/README.md).
+
+### Provas de preferências no CachyOS
+
+- A mesma prova em arquivo sintético passou para ícones e fonte geral na VM
+  instalada. As preferências reais não foram escritas.
+- A preparação de `pyside6` para a prova gráfica usa uma atualização completa
+  apenas no convidado. Não conta como prova de autorização via PolicyKit.
+
 ## Provas obrigatórias antes de avançar
 
 Para **cada** distribuição, registrar versões, procedimento, resultado e limites:

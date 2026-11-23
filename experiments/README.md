@@ -6,6 +6,9 @@ O [laboratório QEMU](vms/README.md) prepara discos, baixa ISOs com verificaçã
 
 A [prova de GUI](gui/README.md) permite exercitar progresso, decisões, erros e cancelamento de uma tarefa simulada. Ainda não é a interface do produto.
 
+As [provas de preferências KDE](kde/README.md) separam alterações reais nas VMs
+de ensaios com arquivos sintéticos isolados.
+
 - Validar KDE, GUI e pacman/yay antes de consolidar a arquitetura.
 - Executar alterações reais apenas em VMs descartáveis com snapshots.
 - Validar Arch/KDE e CachyOS/KDE separadamente.
