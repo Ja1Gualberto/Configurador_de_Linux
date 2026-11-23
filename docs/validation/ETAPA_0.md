@@ -135,9 +135,8 @@ as tarefas da prova são simuladas, não operações de configuração ou pacote
   Mudança visual, notificação e reaplicação na sessão real ainda pendentes.
 - Wallpaper: a API D-Bus `wallpaper(uint)` respondeu para a tela 0 com
   `wallpaperPlugin=org.kde.image` e `Image` vazio; `kreadconfig6` também não
-  encontrou a chave local `Image`. A ferramenta de escrita documenta aceitar
-  imagem ou pacote instalado; escrita, restauração do padrão e múltiplas
-  telas ainda não testadas.
+  encontrou a chave local `Image`. O ciclo de escrita e retorno ao padrão
+  foi exercitado depois nas duas distribuições, conforme abaixo.
 - Procedimento isolado e limites: [provas KDE](../../experiments/kde/README.md).
 
 ### Provas de preferências no CachyOS
@@ -152,6 +151,21 @@ as tarefas da prova são simuladas, não operações de configuração ou pacote
   KConfig. A segunda aplicação não alterou o arquivo. A restauração foi
   confirmada pelo esquema efetivo e pela igualdade byte a byte com o backup.
   Não inspecionei todos os aplicativos abertos nem fiz logout durante a prova.
+
+### Papel de parede na sessão real
+
+| Cenário | Arch + KDE Wayland | CachyOS + KDE Wayland |
+| --- | --- | --- |
+| Aplicação via `plasma-apply-wallpaperimage` | Imagem local Altai, conferida no D-Bus e na tela | Imagem local CachyOS Moon, conferida no D-Bus e na tela |
+| Reaplicação | Mapa D-Bus da tela 0 inalterado | Mapa D-Bus da tela 0 inalterado |
+| Volta ao padrão | `setWallpaper` com `Image` vazio; mapa e imagem inicial conferidos | `setWallpaper` com `Image` vazio; mapa e imagem inicial conferidos |
+
+Os dois testes foram executados como usuário comum, com backup privado da
+configuração do Plasma, sem reiniciar a sessão. A transição visual do Arch
+terminou depois de o D-Bus já mostrar o estado restaurado. Só foi validado o
+plugin `org.kde.image` com uma tela e estado original padrão: não foi comprovada
+igualdade byte a byte do arquivo, persistência após nova sessão ou recuperação
+de outro plugin, imagem personalizada ou múltiplas telas.
 
 ## Provas obrigatórias antes de avançar
 
@@ -178,8 +192,8 @@ Para **cada** distribuição, registrar versões, procedimento, resultado e limi
   mínimos nem valida a sessão KDE do convidado.
 
 - Stack Python/PySide6 e cobertura mínima ainda **não confirmadas**.
-- Cores passaram no ciclo real nas duas VMs; ainda não há suporte no produto.
-  Ícones, fontes e wallpaper têm pendências de validação.
+- Cores e o cenário de wallpaper padrão com uma tela passaram nas duas VMs;
+  ainda não há suporte no produto. Ícones e fontes aguardam confirmação visual.
 - Nenhum componente privilegiado foi instalado pelo projeto.
 - Etapa 0 em preparação; etapas 1 e 2 aguardam o gate técnico.
 - Testes unitários do laboratório não equivalem a integração Arch/KDE ou
