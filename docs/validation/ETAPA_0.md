@@ -112,11 +112,11 @@ em ambos os convidados, conforme o planejamento.
 
 | Checagem | Arch + KDE Wayland | CachyOS + KDE Wayland |
 | --- | --- | --- |
-| Abrir a prova PySide6 como usuário comum | Aprovada, PySide6 6.12.0 | Pendente |
-| Recusar a execução | A tarefa não iniciou | Pendente |
-| Progresso e janela responsiva | Janela movida durante o progresso; chegou a 100% | Pendente |
-| Erro controlado | Aviso exibido na falha simulada perto de 40% | Pendente |
-| Cancelar e fechar | Botão cancela; fechar durante a tarefa pede cancelamento e a janela pode ser fechada depois | Pendente |
+| Abrir a prova PySide6 como usuário comum | Aprovada, PySide6 6.12.0 | Aprovada, PySide6 6.12.0 |
+| Recusar a execução | A tarefa não iniciou | A tarefa não iniciou |
+| Progresso e janela responsiva | Janela movida durante o progresso; chegou a 100% | Janela movida durante o progresso; chegou a 100% |
+| Erro controlado | Aviso exibido na falha simulada perto de 40% | Aviso exibido na falha simulada perto de 40% |
+| Cancelar e fechar | Botão cancela; fechar durante a tarefa pede cancelamento e a janela pode ser fechada depois | Mesmo comportamento confirmado |
 
 Foi exercitado o [protótipo de GUI](../../experiments/gui/README.md);
 as tarefas da prova são simuladas, não operações de configuração ou pacotes.
@@ -144,8 +144,14 @@ as tarefas da prova são simuladas, não operações de configuração ou pacote
 
 - A mesma prova em arquivo sintético passou para ícones e fonte geral na VM
   instalada. As preferências reais não foram escritas.
-- A preparação de `pyside6` para a prova gráfica usa uma atualização completa
-  apenas no convidado. Não conta como prova de autorização via PolicyKit.
+- A preparação de `pyside6` para a prova gráfica foi concluída com atualização
+  completa apenas no convidado. A GUI foi testada após reiniciar no kernel
+  7.3.5-2-cachyos. Isso não conta como prova de autorização via PolicyKit.
+- Cores: na sessão real, com backup privado de `kdeglobals`, confirmei
+  `BreezeLight` → `BreezeDark` tanto pelo esquema efetivo quanto pela chave
+  KConfig. A segunda aplicação não alterou o arquivo. A restauração foi
+  confirmada pelo esquema efetivo e pela igualdade byte a byte com o backup.
+  Não inspecionei todos os aplicativos abertos nem fiz logout durante a prova.
 
 ## Provas obrigatórias antes de avançar
 
@@ -165,16 +171,15 @@ Para **cada** distribuição, registrar versões, procedimento, resultado e limi
 ## Decisões ainda abertas
 
 - Prova de GUI implementada em `experiments/gui/probe.py`; teste offscreen
-  separado da prova em sessão real do Arch e da prova ainda pendente no
-  CachyOS. Diagnóstico somente leitura em
+  separado das provas em sessões reais do Arch e do CachyOS. Diagnóstico somente leitura em
   `experiments/vms/guest_inventory.py`, sem usuário, hostname ou pasta pessoal.
 - Teste offscreen aprovado no host com Python 3.14.10, PySide6 6.12.0 e Qt
   6.12.0, usando tarefa e decisões simuladas. Não confirma essas versões como
   mínimos nem valida a sessão KDE do convidado.
 
 - Stack Python/PySide6 e cobertura mínima ainda **não confirmadas**.
-- Preferências candidatas: cores, ícones, fontes e wallpaper; nenhuma aprovada
-  como suporte real antes das provas.
+- Cores passaram no ciclo real nas duas VMs; ainda não há suporte no produto.
+  Ícones, fontes e wallpaper têm pendências de validação.
 - Nenhum componente privilegiado foi instalado pelo projeto.
 - Etapa 0 em preparação; etapas 1 e 2 aguardam o gate técnico.
 - Testes unitários do laboratório não equivalem a integração Arch/KDE ou
