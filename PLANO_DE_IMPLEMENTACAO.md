@@ -5,7 +5,7 @@
 - Requisitos: [REQUISITOS.md](REQUISITOS.md).
 - Estratégia técnica: [PLANEJAMENTO.md](PLANEJAMENTO.md).
 - Orientações de contribuição: [AGENTS.md](AGENTS.md).
-- Status: etapa 0 iniciada, com preparação do laboratório; validações reais pendentes. Etapas 1 e 2 autorizadas, condicionadas à aprovação da etapa 0. Ver [registro da validação](docs/validation/ETAPA_0.md).
+- Status: etapa 0 aprovada nas duas distribuições. Etapas 1 e 2 autorizadas, ainda não implementadas. Ver [registro da validação](docs/validation/ETAPA_0.md).
 
 Este documento detalha as etapas 0 a 7 do planejamento em entregas pequenas e verificáveis. Não substitui os requisitos nem consolida tecnologias ainda sujeitas à validação técnica.
 
@@ -318,6 +318,6 @@ Para cada distribuição:
 
 ## Próximo passo recomendado
 
-Detalhar e executar somente a etapa 0, começando pela matriz de VMs e pelas provas técnicas. As estimativas de prazo devem ser feitas depois dela, quando os riscos de KDE, yay e autorização administrativa estiverem melhor conhecidos.
+Iniciar a etapa 1 pela preparação do projeto e pelos contratos do núcleo. Usar a cobertura delimitada na etapa 0 para a primeira captura gráfica.
 
 O registro deste plano não autoriza iniciar a implementação, instalar dependências ou alterar o sistema do usuário.

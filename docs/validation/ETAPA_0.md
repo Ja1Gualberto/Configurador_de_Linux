@@ -1,5 +1,9 @@
 # Etapa 0 — registro de validação técnica
 
+**Aprovada em 26/11/2026 para Arch Linux e CachyOS x86_64 com KDE Plasma
+Wayland.** As duas VMs demonstraram os fluxos críticos do plano. A próxima
+entrega é a base da aplicação e a captura gráfica de preferências (etapa 1).
+
 ## Escopo autorizado
 
 O usuário solicitou as etapas **0, 1 e 2** e a criação das VMs. Os pré-requisitos
@@ -132,7 +136,7 @@ as tarefas da prova são simuladas, não operações de configuração ou pacote
   já abertos nem fiz logout durante a prova.
 - Ícones e fonte: `Icons/Theme` e `General/font` foram lidos e escritos via
   KConfig em área temporária, com preservação de outra chave e restauração.
-  Mudança visual, notificação e reaplicação na sessão real ainda pendentes.
+  A prova visual posterior está registrada na rodada de 26/11.
 - Wallpaper: a API D-Bus `wallpaper(uint)` respondeu para a tela 0 com
   `wallpaperPlugin=org.kde.image` e `Image` vazio; `kreadconfig6` também não
   encontrou a chave local `Image`. O ciclo de escrita e retorno ao padrão
@@ -142,7 +146,7 @@ as tarefas da prova são simuladas, não operações de configuração ou pacote
 ### Provas de preferências no CachyOS
 
 - A mesma prova em arquivo sintético passou para ícones e fonte geral na VM
-  instalada. As preferências reais não foram escritas.
+  instalada. Nesse primeiro ensaio as preferências reais não foram escritas.
 - A preparação de `pyside6` para a prova gráfica foi concluída com atualização
   completa apenas no convidado. A GUI foi testada após reiniciar no kernel
   7.3.5-2-cachyos. Isso não conta como prova de autorização via PolicyKit.
@@ -167,34 +171,80 @@ plugin `org.kde.image` com uma tela e estado original padrão: não foi comprova
 igualdade byte a byte do arquivo, persistência após nova sessão ou recuperação
 de outro plugin, imagem personalizada ou múltiplas telas.
 
-## Provas obrigatórias antes de avançar
+## Validação final nas VMs
 
-Para **cada** distribuição, registrar versões, procedimento, resultado e limites:
+### Rodada de 26/11/2026 — Arch instalado
 
-1. Abrir GUI PySide6 como usuário comum; tarefa em segundo plano, progresso,
-   falha controlada e pergunta de decisão, mantendo a janela responsiva.
-2. Investigar cores, ícones, fontes e wallpaper com ferramentas KDE; delimitar
-   exatamente as chaves/APIs suportáveis. Não tratar KConfig como INI genérico.
-3. Capturar → backup → aplicar → verificar → reaplicar → restaurar; registrar
-   eventual necessidade de reiniciar aplicativos ou iniciar outra sessão.
-4. Instalar pacote de repositório com autorização administrativa restrita pela
-   GUI/PolicyKit, sem executar GUI/núcleo como root.
-5. Investigar yay/AUR, revisão de PKGBUILD e arquivos executáveis, construção
-   como usuário comum e limites de autenticação/elevação.
+- **Autorização pela GUI:** em Plasma Wayland, um botão PySide6 executado
+  como usuário comum chamou `pkexec --disable-internal-agent`. A ação de
+  laboratório exigia `auth_admin` na sessão ativa e apontava para um auxiliar
+  de propriedade de root. O auxiliar recusava argumentos e só permitia instalar
+  `extra/tree` com pacman. Cancelar no agente KDE deixou o pacote ausente;
+  autenticar instalou `tree 2.3.2-1`, confirmado com `pacman -Q`.
+- **Ícones e fonte:** com backup de `kdeglobals`, apliquei `Icons/Theme` e
+  `General/font` com `kwriteconfig6 --notify`. Abri uma janela Qt Wayland nova
+  a cada leitura. `breeze-dark` mudou o nome efetivo mas não os pixels dos
+  ícones examinados. Um tema local estático de teste, com um desenho próprio
+  para `folder`, produziu a mudança visível. O texto de referência passou de
+  Noto Sans 10 (77 px de largura) para Hack 18 (159 px). A segunda aplicação
+  manteve os bytes do arquivo e o resultado renderizado. Após restaurar o
+  backup, arquivo, ícones e fonte voltaram ao estado inicial.
+- O teste visual cobre **aplicativos Qt recém-abertos**; não demonstra
+  atualização imediata de todos os aplicativos já abertos nem do painel.
+  O auxiliar privilegiado é uma instrumentação da VM, não uma interface
+  genérica de instalação do produto.
+- **AUR:** `yay 13.1.0` executado sem privilégios, a partir do binário
+  upstream conferido com o SHA-256 do `yay-bin`. A consulta ao AUR indicou
+  `otf-commit-mono 1.143-2`, mas `yay -G --aur` trouxe **1.142-1**, commit
+  `70313dc9d569d8c1c2fde417011a8d75eb5c3039`. A revisão e a autorização
+  foram para o commit obtido, não para a versão anunciada pela busca.
+  O `PKGBUILD` copiava quatro fontes e uma licença, sem script de instalação.
+  `makepkg` conferiu o SHA-256 da fonte e construiu o pacote como usuário
+  comum. Após inspeção da lista de arquivos e de `.PKGINFO`, uma cópia do
+  artefato foi protegida por root e teve seu hash reconferido. Uma ação
+  PolicyKit separada, sem argumentos, autorizou pela GUI a instalação
+  **somente dessa cópia**. `pacman -Qkk` verificou 11 entradas sem alteração
+  e `fc-match` encontrou a fonte instalada.
+- Um espelho retornou 404 ao preparar `base-devel` e `git`; nenhuma instalação
+  ocorreu nessa tentativa. Uma atualização completa com `pacman -Syu` na VM
+  resolveu a falha. O laboratório retirou as duas ações PolicyKit e os
+  respectivos auxiliares após as provas e desligou o Arch normalmente.
 
-## Decisões ainda abertas
+### Rodada de 26/11/2026 — CachyOS instalado
 
-- Prova de GUI implementada em `experiments/gui/probe.py`; teste offscreen
-  separado das provas em sessões reais do Arch e do CachyOS. Diagnóstico somente leitura em
-  `experiments/vms/guest_inventory.py`, sem usuário, hostname ou pasta pessoal.
-- Teste offscreen aprovado no host com Python 3.14.10, PySide6 6.12.0 e Qt
-  6.12.0, usando tarefa e decisões simuladas. Não confirma essas versões como
-  mínimos nem valida a sessão KDE do convidado.
+- KDE Wayland ativo, kernel 7.3.5-2-cachyos, Plasma 6.8.3, Qt/PySide6
+  6.12.0 e Python 3.14.10. `git` e `base-devel` já estavam instalados.
+- **Ícones e fonte:** o estado inicial era `breeze-dark` e Noto Sans 10.
+  A janela Qt exibiu o ícone de pasta do tema local e o texto em Hack 18
+  (77 → 159 px). Reaplicar preservou o arquivo e o resultado visual. Após
+  restaurar o backup, `kdeglobals` voltou aos bytes iniciais e a nova janela
+  exibiu novamente o desenho, a fonte e a largura originais.
+- **Pacote oficial:** recusar a ação no agente KDE manteve `tree` ausente.
+  Autorizá-la pela GUI instalou `extra/tree 2.3.2-1`, confirmado com pacman.
+- **AUR:** `yay 13.1.0` retornou a mesma divergência entre a consulta e o
+  clone. O commit revisado foi conferido novamente nesta VM. A construção
+  independente como usuário comum gerou um artefato com SHA-256 próprio.
+  Após conferir conteúdo e hash da cópia protegida, autorizei a ação
+  gráfica específica para `otf-commit-mono 1.142-1`. `pacman -Qkk`
+  verificou 11 entradas sem alteração e `fc-match` encontrou CommitMono.
+- As ações PolicyKit, os auxiliares temporários e a cópia protegida do pacote
+  foram removidos. A VM foi desligada pelo systemd. Os snapshots `baseline`
+  das duas distribuições foram preservados; os pacotes de teste permaneceram
+  apenas nos discos dos convidados.
 
-- Stack Python/PySide6 e cobertura mínima ainda **não confirmadas**.
-- Cores e o cenário de wallpaper padrão com uma tela passaram nas duas VMs;
-  ainda não há suporte no produto. Ícones e fontes aguardam confirmação visual.
-- Nenhum componente privilegiado foi instalado pelo projeto.
-- Etapa 0 em preparação; etapas 1 e 2 aguardam o gate técnico.
-- Testes unitários do laboratório não equivalem a integração Arch/KDE ou
-  CachyOS/KDE, nem atendem sozinhos aos critérios CA-01 a CA-14.
+## Decisão para a etapa 1
+
+- Adotar **Python 3 + PySide6/Qt Widgets** para a GUI. As versões testadas
+  não estabelecem versões mínimas. A prova gráfica do laboratório está em
+  `experiments/gui/probe.py`; os 29 testes isolados passaram, além das provas
+  em sessões reais. Ainda não existe suíte do produto.
+- Preferências candidatas: **esquema de cores local, tema de ícones local,
+  fonte geral instalada e papel de parede**. Para o último, a evidência
+  limita-se a `org.kde.image`, uma tela e retorno ao padrão. Catálogo de temas,
+  todas as fontes do Plasma, múltiplas telas e persistência após logout não
+  foram validados.
+- Manter separados revisão da receita AUR, construção sem privilégios e
+  autorização da instalação. O teste cobriu um pacote de dados sem dependências
+  de construção adicionais nem scripts de instalação. A preparação manual de
+  um artefato protegido e de auxiliares fixos **não** valida um instalador
+  genérico, receitas com scripts ou `yay -S` não interativo.

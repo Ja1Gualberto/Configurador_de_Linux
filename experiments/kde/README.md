@@ -11,9 +11,25 @@ Não abre arquivos reais do usuário nem comprova atualização visual.
 | Preferência | Candidato | Limite |
 | --- | --- | --- |
 | Cores | `plasma-apply-colorscheme` com nomes locais de esquemas; verificação via `--list-schemes` e `General/ColorScheme` | A ferramenta escreve mais que o identificador. Para recuperar ausência anterior da chave e outras diferenças, verificar também o arquivo; não sobrescrever alterações concorrentes. |
-| Ícones | KConfig `kdeglobals`, `Icons/Theme` | Ler/escrever em arquivo não comprova atualização da sessão. Confirmar existência do tema no destino. |
-| Fonte geral | KConfig `kdeglobals`, `General/font` | Valor serializado pelo Qt; passagem por KConfig não valida disponibilidade da fonte, semântica do formato ou atualização visual. |
+| Ícones | KConfig `kdeglobals`, `Icons/Theme` | Confirmar existência do tema no destino e verificar o desenho renderizado: dois temas podem fornecer pixels idênticos para o ícone examinado. |
+| Fonte geral | KConfig `kdeglobals`, `General/font` | Usar a serialização do `QFont` da versão testada. Confirmar a família efetiva com `QFontInfo` e conferir as métricas do texto. |
 | Papel de parede | `org.kde.PlasmaShell.wallpaper(uint)` para leitura, `plasma-apply-wallpaperimage` para aplicar e `setWallpaper` para restaurar o padrão observado | Provado somente com `org.kde.image`, uma tela e estado inicial padrão. `Image` vazio não significa caminho inexistente. Não executar scripts vindos de presets. |
+
+## Prova visual de ícones e fonte na sessão
+
+Na conta de teste da VM com snapshot, guardar uma cópia privada de
+`kdeglobals`. Abrir uma janela Qt no Wayland da conta, usando o tema e a fonte
+da sessão. Exibir `QIcon.fromTheme("folder")` e um texto de referência e guardar
+o estado inicial (tema, pixels do ícone, família, tamanho e largura do texto).
+
+Usar um tema local de teste com um desenho distinto para `folder` e uma fonte
+instalada. Escrever `Icons/Theme` e `General/font` com `kwriteconfig6 --notify`.
+Gerar o valor da fonte com `QFont.toString()`. Reabrir a janela, comparar o
+resultado visual e reaplicar os mesmos valores. Conferir que tanto o arquivo
+quanto a renderização permanecem iguais após a segunda aplicação. Restaurar
+somente se o arquivo ainda corresponder ao estado escrito pela prova. Conferir
+os bytes do backup e a renderização em outra janela. Isso não exige logout
+nem comprova que uma janela já aberta recebeu a notificação.
 
 ## Prova de papel de parede na sessão
 

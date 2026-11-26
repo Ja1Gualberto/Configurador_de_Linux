@@ -2,10 +2,10 @@
 
 Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplicar configurações por presets, com foco inicial em Arch Linux e CachyOS com KDE Plasma.
 
-**Status:** etapa 0 iniciada, com ferramenta de preparação de VMs e testes isolados. A aplicação ainda não foi implementada; as etapas 1 e 2 dependem da validação real Arch/KDE e CachyOS/KDE.
+**Status:** etapa 0 aprovada em VMs Arch/KDE e CachyOS/KDE. A próxima etapa é construir a base e entregar a captura gráfica. A aplicação ainda não foi implementada.
 
 - [Preparar o laboratório QEMU](experiments/vms/README.md).
-- [Matriz, resultados e pendências da etapa 0](docs/validation/ETAPA_0.md).
+- [Matriz, resultados e limites da etapa 0](docs/validation/ETAPA_0.md).
 - Testes do laboratório: `python -m unittest discover -s tests -v` (Python 3.11+).
 
 ## Documentação

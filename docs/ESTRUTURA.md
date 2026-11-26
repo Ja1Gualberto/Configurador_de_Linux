@@ -4,7 +4,7 @@
 
 Este esquema detalha a organização proposta em [PLANEJAMENTO.md](../PLANEJAMENTO.md), respeitando [REQUISITOS.md](../REQUISITOS.md) e as etapas de [PLANO_DE_IMPLEMENTACAO.md](../PLANO_DE_IMPLEMENTACAO.md).
 
-As pastas principais, seus documentos de orientação, o laboratório/diagnóstico em `experiments/vms/`, a prova em `experiments/gui/` e seus testes foram criados. A árvore abaixo é uma **proposta de evolução**, não uma relação de módulos ou funcionalidades do produto implementados. A stack permanece sujeita à validação da etapa 0. O [registro da validação](validation/ETAPA_0.md) acompanha os resultados.
+As pastas principais, seus documentos de orientação, o laboratório em `experiments/` e seus testes foram criados. A árvore abaixo é uma **proposta de evolução**, não uma relação de módulos ou funcionalidades do produto implementados. O [registro da validação](validation/ETAPA_0.md) delimita o que foi aprovado para iniciar a implementação.
 
 Os documentos de referência e as instruções para agentes permanecem na raiz para preservar os caminhos existentes.
 
