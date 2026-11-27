@@ -64,7 +64,7 @@ def plan(destination, preset, selected):
     if preset["environment"]["plasma"] != identity["plasma"]:
         warnings.append("Versão do Plasma diferente da origem; reabra aplicativos para ver as mudanças.")
     if preset["programs"]:
-        warnings.append(f"{len(preset['programs'])} programa(s) ignorado(s): instalação pertence à etapa 3.")
+        warnings.append(f"{len(preset['programs'])} programa(s) não selecionado(s) neste fluxo de preferências.")
     requested = {k: prefs[k] for k in sorted(GLOBALS & selected)}
     if requested:
         try:

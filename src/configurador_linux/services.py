@@ -16,6 +16,14 @@ def discover(icons, font, screens, backend):
     if not result.environment.supported or backend != "wayland":
         result.warnings.append("Captura disponível em Arch/CachyOS x86_64 com Plasma 6 em Wayland.")
         return result
+    # A janela pode já existir quando um preset altera kdeglobals. Um novo
+    # cliente Qt lê o valor efetivo em vez de reutilizar caches da janela.
+    try:
+        fresh = adapters.qt_state()
+        icons, font, screens = fresh["icons"], fresh["font"], fresh["screens"]
+    except (Invalid, KeyError):
+        icons, font, screens = "", "", 0
+        result.warnings.append("Estado efetivo do Qt indisponível; preferências dependentes foram excluídas.")
     adapters.preferences(result, icons, font, screens)
     adapters.packages(result)
     return result

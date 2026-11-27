@@ -13,8 +13,9 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import application, services, storage
+from . import application, programs, services, storage
 from .core import LABELS, Selection
+from .gui_packages import PackageWorkflow
 from .images import decode
 from .kde_apply import Destination
 from .security import Invalid
@@ -60,6 +61,7 @@ class Window(QMainWindow):
         self.inventory = self.preset = self.task = None
         self.destination = destination if destination is not None else Destination()
         self.apply_preset = self.proposal = None
+        self.package_requirements = ()
         self.setWindowTitle("Configurador de Linux")
         self.resize(850, 560)
         self.pages = QStackedWidget()
@@ -101,11 +103,12 @@ class Window(QMainWindow):
         self.save = self.button(nav, "Exportar JSON…", self.save_as)
         self.consent.toggled.connect(self.save.setEnabled)
         self.setup_apply()
+        self.packages = PackageWorkflow(self)
         self.scan()
 
     def setup_apply(self):
         self.apply_index = self.pages.count()
-        layout = self.page("Aplicação — escolha as preferências para comparar")
+        layout = self.page("Aplicação — escolha preferências e programas para comparar")
         self.apply_items = QTreeWidget()
         self.apply_items.setHeaderLabels(["Incluir", "Valor do preset"])
         layout.addWidget(self.apply_items)
@@ -171,13 +174,18 @@ class Window(QMainWindow):
             item.setData(0, ROLE, key)
             item.setCheckState(0, UNCHECKED)
             self.apply_items.addTopLevelItem(item)
+        for program in preset["programs"]:
+            item = QTreeWidgetItem([program["name"], f"{program['version']} / {program['origin']}"])
+            item.setData(0, ROLE, ("package", program["name"]))
+            item.setCheckState(0, UNCHECKED)
+            self.apply_items.addTopLevelItem(item)
         for resource in preset["resources"].values():
             image = decode(base64.b64decode(resource["base64"]), thumbnail=True)
             self.asset_preview.setPixmap(QPixmap.fromImage(image))
         self.apply_items.resizeColumnToContents(0)
         self.pages.setCurrentIndex(self.apply_index)
         self.statusBar().showMessage(
-            f"Preset validado. {len(preset['programs'])} programa(s) não serão instalados nesta etapa.")
+            f"Preset validado. {len(preset['programs'])} programa(s) disponíveis para seleção.")
 
     @staticmethod
     def checked(tree):
@@ -185,8 +193,21 @@ class Window(QMainWindow):
                          if tree.topLevelItem(i).checkState(0) == CHECKED)
 
     def plan_apply(self):
-        self.start_task("Comparando sem alterar o destino…", self.show_proposal, application.plan,
-                        self.destination, self.apply_preset, self.checked(self.apply_items))
+        selected = self.checked(self.apply_items)
+        preferences = frozenset(key for key in selected if isinstance(key, str))
+        packages = frozenset(key[1] for key in selected if isinstance(key, (tuple, list)) and key[0] == "package")
+        if packages:
+            self.packages.start(self.apply_preset, packages, preferences)
+        elif preferences:
+            self.plan_preferences(preferences)
+        else:
+            self.statusBar().showMessage("Selecione ao menos uma preferência ou um programa.")
+
+    def plan_preferences(self, keys, installed_programs=()):
+        self.package_requirements = tuple(installed_programs)
+        preset = {**self.apply_preset, "programs": []} if self.package_requirements else self.apply_preset
+        self.start_task("Comparando sem alterar o destino…", self.show_proposal, programs.with_installed,
+                        self.package_requirements, application.plan, self.destination, preset, keys)
 
     def open_backups(self):
         self.start_task("Localizando backups privados…", self.show_backups, self.destination.backups.list)
@@ -207,6 +228,8 @@ class Window(QMainWindow):
         self.proposal = proposal
         self.decisions.clear()
         recovering = isinstance(proposal, application.Recovery)
+        if recovering:
+            self.package_requirements = ()
         self.force_restore.setChecked(False)
         self.force_restore.setVisible(recovering and bool(proposal.conflicts))
         for change in proposal.items:
@@ -241,10 +264,11 @@ class Window(QMainWindow):
         else:
             method, args = application.execute, ()
         self.start_task("Revalidando e executando somente as mudanças autorizadas…", self.show_result,
-                        method, self.destination, self.proposal, selected, *args)
+                        programs.with_installed, self.package_requirements, method,
+                        self.destination, self.proposal, selected, *args)
 
     def show_result(self, result):
-        lines = []
+        lines = [f"Programa {item.name}: {item.status} — {item.detail}" for item in self.package_requirements]
         for item in result.items:
             name = LABELS.get(item.key, "Arquivo kdeglobals")
             lines.append(f"{name}: {item.status}" + (f" — {item.detail}" if item.detail else ""))

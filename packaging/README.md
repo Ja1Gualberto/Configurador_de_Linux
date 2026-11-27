@@ -1,12 +1,37 @@
 # Empacotamento e integrações
 
-Pasta reservada às receitas de distribuição nativa e às integrações. O [build do pacote Python](../src/README.md) usa `pyproject.toml` na raiz. Não há PKGBUILD nem componente administrativo do produto na etapa 1.
+O [`PKGBUILD`](../PKGBUILD) na raiz constrói o pacote nativo a partir de um
+checkout revisado. Ele inclui o lançador desktop e duas ações PolicyKit
+restritas aos auxiliares instalados em `/usr/lib/configurador-linux/`. O
+[wheel Python](../src/README.md) sozinho não instala essas integrações.
 
-Organização prevista, sujeita à validação técnica:
+No Arch/CachyOS atualizado, tenha `base-devel`, `python-build`,
+`python-installer`, `python-setuptools` e `python-wheel` disponíveis.
+Na raiz do projeto, construa **como usuário comum**:
 
-- `arch/`: PKGBUILD e arquivos específicos do empacotamento inicial, validado em Arch e CachyOS.
-- `integrations/`: lançador desktop e arquivos da integração administrativa restrita.
+```bash
+makepkg
+```
+
+Em uma máquina em que se deseja instalar o produto, revise o pacote e então
+autorize explicitamente a instalação nativa:
+
+```bash
+pacman -Qlp ./configurador-linux-1.0.0-1-any.pkg.tar.zst
+sudo pacman -U ./configurador-linux-1.0.0-1-any.pkg.tar.zst
+```
+
+O formato de compressão é o configurado no `makepkg`; os comandos consideram
+o padrão `.zst`. A primeira versão foi preparada para uso do checkout privado;
+o empacotamento não concede uma licença de redistribuição. A GUI continua
+rodando como usuário comum e não registra senhas nem administra a sessão.
+
+Use uma sessão KDE com `polkit-kde-agent`. `yay`, `git` e `base-devel` são
+necessários somente para AUR e devem ser preparados separadamente. Não se
+alteram as regras de assinatura do pacman. Se a política do destino exigir
+assinatura também para todo pacote local, ela prevalece.
 
 Não armazenar pacotes binários, artefatos AUR ou conjuntos offline aqui. Não executar a GUI como root nem carregar código de uma cópia editável do projeto em processos privilegiados. A construção de pacotes AUR também não poderá ocorrer como root.
 
-Consulte [PLANEJAMENTO.md](../PLANEJAMENTO.md) e o [esquema de pastas](../docs/ESTRUTURA.md).
+Consulte a [validação da etapa 3](../docs/validation/ETAPA_3.md) e o
+[esquema de pastas](../docs/ESTRUTURA.md).

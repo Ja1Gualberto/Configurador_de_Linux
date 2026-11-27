@@ -10,6 +10,7 @@ import pwd
 import re
 import shutil
 import subprocess
+import sys
 from urllib.parse import unquote, urlsplit
 
 from .core import Capabilities, Environment, Package
@@ -22,10 +23,10 @@ CAPABILITIES = {"kde": Capabilities(), "pacman": Capabilities()}
 TOOLS = ("pacman", "yay", "busctl", "plasma-apply-colorscheme")
 
 
-def query(*args, overrides=None):
+def query(*args, overrides=None, timeout=15):
     try:
         result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                stdin=subprocess.DEVNULL, check=True, timeout=15,
+                                stdin=subprocess.DEVNULL, check=True, timeout=timeout,
                                 env={**os.environ, "LC_ALL": "C", **(overrides or {})}, text=True)
         return result.stdout.strip()
     except (OSError, subprocess.SubprocessError, UnicodeError):
@@ -45,6 +46,16 @@ def environment(run=query):
     return Environment(distro, platform.machine(), os.getenv("XDG_CURRENT_DESKTOP", ""),
                        os.getenv("XDG_SESSION_TYPE", ""), pwd.getpwuid(os.getuid()).pw_name,
                        str(Path.home()), {cmd: bool(shutil.which(cmd)) for cmd in TOOLS}, plasma)
+
+
+def qt_state(run=query):
+    try:
+        info = json.loads(run(sys.executable, "-m", "configurador_linux.qt_state"))
+        if info["platform"] != "wayland":
+            raise Invalid()
+        return info
+    except (TypeError, KeyError, ValueError):
+        raise Invalid("Não foi possível verificar o estado Qt em Wayland.") from None
 
 
 def packages(inventory, run=query):

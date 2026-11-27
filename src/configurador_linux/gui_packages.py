@@ -1,0 +1,179 @@
+"""Telas do fluxo de instalação; as regras ficam em programs.py."""
+
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QPlainTextEdit
+
+from . import programs
+
+
+def notes(layout):
+    field = QPlainTextEdit()
+    field.setReadOnly(True)
+    layout.addWidget(field)
+    return field
+
+
+class PackageWorkflow:
+    def __init__(self, window):
+        self.host = window
+        self.plan = self.recipe = self.artifact = None
+        self.records, self.dependency_records, self.errors = {}, (), {}
+        self.preference_keys = frozenset()
+
+        self.index = window.pages.count()
+        page = window.page("Programas — transação e resultados")
+        self.summary = notes(page)
+        self.allow_official = QCheckBox("Autorizo todos os pacotes e atualizações da transação oficial exibida.")
+        page.addWidget(self.allow_official)
+        self.install_official_btn = window.button(page, "Autorizar transação oficial…", self.official)
+        row = QHBoxLayout()
+        page.addLayout(row)
+        self.aur_names = QComboBox()
+        row.addWidget(self.aur_names)
+        self.fetch_btn = window.button(row, "Obter receita com yay para revisão…", self.fetch)
+        row = QHBoxLayout()
+        page.addLayout(row)
+        window.button(row, "← Seleção", lambda: window.pages.setCurrentIndex(window.apply_index))
+        self.next_btn = window.button(row, "Gerar prévia das preferências →", self.next)
+        self.allow_official.toggled.connect(self.update_buttons)
+        self.aur_names.currentTextChanged.connect(self.update_buttons)
+
+        self.recipe_index = window.pages.count()
+        page = window.page("AUR — revise todos os arquivos da receita")
+        self.recipe_text = notes(page)
+        self.allow_build = QCheckBox("Revisei a receita e autorizo executar seu código com minha conta, sem root.")
+        page.addWidget(self.allow_build)
+        row = QHBoxLayout()
+        page.addLayout(row)
+        window.button(row, "← Descartar revisão", self.back)
+        self.build_btn = window.button(row, "Construir sem instalar", self.build)
+        self.allow_build.toggled.connect(self.build_btn.setEnabled)
+
+        self.artifact_index = window.pages.count()
+        page = window.page("AUR — confira o artefato antes de pedir autorização administrativa")
+        self.artifact_text = notes(page)
+        self.allow_aur = QCheckBox("Autorizo instalar somente o artefato identificado abaixo.")
+        page.addWidget(self.allow_aur)
+        row = QHBoxLayout()
+        page.addLayout(row)
+        window.button(row, "← Descartar artefato", self.back)
+        self.install_aur_btn = window.button(row, "Autorizar instalação AUR…", self.install_aur)
+        self.allow_aur.toggled.connect(self.install_aur_btn.setEnabled)
+
+    def start(self, preset, selected, preferences):
+        self.preference_keys = preferences
+        self.host.start_task("Consultando pacman sem alterar o sistema…", self.show_plan,
+                             programs.make_plan, self.host.destination, preset, selected)
+
+    def show_plan(self, plan):
+        self.plan = plan
+        self.records = {item.name: programs.Program(item.name, "aguarda decisão", item.detail)
+                        if item.status in ("oficial", "aur") else item for item in plan.items}
+        self.dependency_records = ()
+        self.errors = {}
+        self.allow_official.setChecked(False)
+        self.aur_names.clear()
+        self.aur_names.addItems([item.name for item in plan.items if item.status == "aur"])
+        self.back()
+
+    def back(self):
+        self.recipe = self.artifact = None
+        self.host.pages.setCurrentIndex(self.index)
+        self.render()
+
+    def render(self):
+        lines = [*self.plan.warnings, "Seleção do preset:"]
+        lines.extend(f"  {item.name}: {item.status} — {item.detail}" for item in self.records.values())
+        if self.plan.transaction:
+            lines.extend(("", "Transação oficial (bases locais, sem sincronizar; não há rollback automático):"))
+            lines.extend(f"  {'Atualizar' if name in self.plan.upgrades else 'Instalar'} {repo}/{name} {version}"
+                         for repo, name, version in self.plan.transaction)
+        if self.dependency_records:
+            lines.extend(("", "Verificação da transação (incluindo dependências e atualizações):"))
+            lines.extend(f"  {item.name}: {item.status} — {item.detail}" for item in self.dependency_records)
+        lines.extend(f"\n{item}: {error}" for item, error in self.errors.items())
+        if self.preference_keys and not programs.can_apply_settings(self.records.values(), self.errors):
+            lines.extend(("", "Preferências bloqueadas enquanto houver programa selecionado não confirmado.",
+                          "Volte à seleção para excluir explicitamente um programa, se quiser continuar sem ele."))
+        self.summary.setPlainText("\n".join(lines))
+        self.update_buttons()
+
+    def update_buttons(self, *_):
+        pending = self.plan and any(self.records[item.name].status == "aguarda decisão"
+                                    for item in self.plan.items if item.status == "oficial")
+        self.install_official_btn.setEnabled(bool(pending) and self.allow_official.isChecked())
+        item = self.records.get(self.aur_names.currentText())
+        self.fetch_btn.setEnabled(bool(item and item.status != "concluído"))
+        self.next_btn.setEnabled(bool(self.preference_keys) and
+                                 programs.can_apply_settings(self.records.values(), self.errors))
+
+    def official(self):
+        if not self.allow_official.isChecked() or not self.install_official_btn.isEnabled():
+            return
+        self.host.start_task("Aguardando PolicyKit/pacman. Não interrompa a transação…",
+                             self.official_done, programs.install_official, self.plan)
+
+    def official_done(self, result):
+        records, warning = result
+        self.dependency_records = records
+        expected = {item.name for item in self.plan.items if item.status == "oficial"}
+        self.records.update({item.name: item for item in records if item.name in expected})
+        if warning:
+            self.errors["Pacman"] = warning
+        self.allow_official.setChecked(False)
+        self.render()
+        self.host.statusBar().showMessage("Confira o relatório do pacman.")
+
+    def fetch(self):
+        name = self.aur_names.currentText()
+        if self.fetch_btn.isEnabled():
+            self.host.start_task("Baixando somente a receita e lendo os arquivos do commit…",
+                                 self.show_recipe, programs.fetch_recipe, name)
+
+    def show_recipe(self, recipe):
+        self.recipe = recipe
+        self.recipe_text.setPlainText(
+            f"AUR: {programs.AUR_URL}/packages/{recipe.name}\n"
+            f"Commit: {recipe.commit}\nVersão da receita obtida: {recipe.version}\n"
+            "Arquivos e código da receita abaixo. A construção pode baixar fontes e executar código\n"
+            "com os acessos da sua conta, mesmo sem root; isto NÃO é uma sandbox.\n"
+            + "".join(f"\n==== {path} ({mode:04o}) ====\n{content}\n" for path, mode, content in recipe.files))
+        self.allow_build.setChecked(False)
+        self.build_btn.setEnabled(False)
+        self.host.pages.setCurrentIndex(self.recipe_index)
+        self.host.statusBar().showMessage("Confira a origem, a versão e todo o código antes de autorizar.")
+
+    def build(self):
+        if self.recipe and self.allow_build.isChecked():
+            self.host.start_task("Construindo como usuário comum; nenhuma instalação foi pedida…",
+                                 self.show_artifact, programs.build_recipe, self.recipe)
+
+    def show_artifact(self, artifact):
+        self.artifact = artifact
+        details = [f"{artifact.recipe.name} {artifact.recipe.version}", f"Commit: {artifact.recipe.commit}",
+                   f"SHA-256 do artefato: {artifact.digest}",
+                   "Dependências que já precisam estar instaladas: " + (", ".join(artifact.dependencies) or "nenhuma"),
+                   "Arquivos revisáveis (metadados auxiliares não são instalados):", *artifact.paths]
+        self.artifact_text.setPlainText("\n".join(details))
+        self.allow_aur.setChecked(False)
+        self.install_aur_btn.setEnabled(False)
+        self.host.pages.setCurrentIndex(self.artifact_index)
+        self.host.statusBar().showMessage("Construção concluída. Nenhuma instalação foi realizada.")
+
+    def install_aur(self):
+        if self.artifact and self.allow_aur.isChecked():
+            self.host.start_task("Aguardando autorização específica e verificação do artefato…",
+                                 self.aur_done, programs.install_aur, self.artifact)
+
+    def aur_done(self, result):
+        item, warning = result
+        self.records[item.name] = item
+        if warning:
+            self.errors[item.name] = warning
+        else:
+            self.errors.pop(item.name, None)
+        self.back()
+        self.host.statusBar().showMessage("Confira o resultado da instalação AUR.")
+
+    def next(self):
+        if self.next_btn.isEnabled():
+            self.host.plan_preferences(self.preference_keys, tuple(self.records.values()))

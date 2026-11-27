@@ -5,7 +5,7 @@
 - Requisitos de produto: [REQUISITOS.md](REQUISITOS.md).
 - Orientações de contribuição e commits: [AGENTS.md](AGENTS.md).
 - Detalhamento das etapas e critérios de conclusão: [PLANO_DE_IMPLEMENTACAO.md](PLANO_DE_IMPLEMENTACAO.md).
-- Status: etapas 0 a 2 concluídas. Ver a [matriz de viabilidade](docs/validation/ETAPA_0.md), a [validação da captura gráfica](docs/validation/ETAPA_1.md) e a [validação de aplicação e recuperação](docs/validation/ETAPA_2.md).
+- Status: primeira versão implementada nas etapas 0 a 3. Ver a [matriz de viabilidade](docs/validation/ETAPA_0.md), a [validação da captura gráfica](docs/validation/ETAPA_1.md), a [validação de aplicação e recuperação](docs/validation/ETAPA_2.md) e a [integração de programas](docs/validation/ETAPA_3.md).
 - Python 3 e PySide6/Qt Widgets foram validados para iniciar a GUI. Os detalhes de arquitetura abaixo descrevem o produto planejado.
 
 ## 2. Objetivo e decisões confirmadas

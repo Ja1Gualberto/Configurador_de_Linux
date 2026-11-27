@@ -27,6 +27,11 @@ falhas de backup, recuperação e caminhos inseguros com um destino simulado.
 A [aceitação da etapa 2](../docs/validation/ETAPA_2.md) exercita a aplicação
 e a recuperação reais apenas nas VMs.
 
+`test_programs.py` verifica a prévia da transação, aprovações independentes,
+revalidação de dependências, protocolo privilegiado e inspeção de pacotes
+com arquivos e comandos sintéticos. A [aceitação da etapa 3](../docs/validation/ETAPA_3.md)
+usa o pacote nativo e o PolicyKit real nas VMs.
+
 Organização prevista:
 
 - `unit/`: testes isolados com diretórios temporários e processos simulados.

@@ -26,8 +26,9 @@ recurso inválido e restauração de um arquivo inicialmente ausente.
 1. Na tela inicial, escolha **Importar para aplicar…** e abra um preset v1.
 2. Selecione as preferências e gere a prévia. Ela compara o destino sem
    gravar configurações, recursos ou backups. Dependências ausentes e
-   formatos não reconhecidos ficam bloqueados. Os programas do preset
-   não são instalados nesta etapa.
+   formatos não reconhecidos ficam bloqueados. Quando selecionar programas
+   na versão atual, consulte o [fluxo da etapa 3](ETAPA_3.md), que é
+   executado antes da prévia de preferências.
 3. Marque somente as mudanças que autoriza. Deixar desmarcado preserva o
    estado existente. Se o estado ou uma dependência mudou depois da prévia,
    gere outra; a aplicação não reutiliza uma autorização desatualizada.

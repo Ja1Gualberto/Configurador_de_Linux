@@ -5,7 +5,7 @@
 - Requisitos: [REQUISITOS.md](REQUISITOS.md).
 - Estratégia técnica: [PLANEJAMENTO.md](PLANEJAMENTO.md).
 - Orientações de contribuição: [AGENTS.md](AGENTS.md).
-- Status: [etapa 0 aprovada](docs/validation/ETAPA_0.md), [etapa 1 entregue](docs/validation/ETAPA_1.md) e [etapa 2 entregue](docs/validation/ETAPA_2.md) nas duas distribuições. A instalação integrada de programas (etapa 3) ainda não foi implementada.
+- Status: [primeira versão implementada (etapas 0 a 3)](docs/validation/ETAPA_3.md). A próxima expansão prevista é a etapa 4, com perfis, histórico e terminal.
 
 Este documento detalha as etapas 0 a 7 do planejamento em entregas pequenas e verificáveis. Não substitui os requisitos nem consolida tecnologias ainda sujeitas à validação técnica.
 
@@ -318,6 +318,6 @@ Para cada distribuição:
 
 ## Próximo passo recomendado
 
-Quando autorizada, iniciar a etapa 3 pela prévia de pacotes de repositório e pela integração administrativa restrita. Não confundir inventário com instalação já entregue.
+Quando autorizada, iniciar a etapa 4 pela definição das regras de precedência e composição. Preservar a leitura dos presets simples v1 produzidos pela primeira versão.
 
 O registro deste plano não autoriza iniciar a implementação, instalar dependências ou alterar o sistema do usuário.

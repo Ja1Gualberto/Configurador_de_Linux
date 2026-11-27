@@ -2,11 +2,16 @@
 
 Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplicar configurações por presets, com foco inicial em Arch Linux e CachyOS com KDE Plasma.
 
-**Status:** etapas 1 e 2 entregues. A interface captura, exporta, aplica e recupera preferências dentro da cobertura validada no Arch Linux e no CachyOS com Plasma 6/Wayland x86_64. O inventário de programas já pode ser exportado; a instalação é da etapa 3.
+**Primeira versão (1.0.0):** captura, exporta, aplica e recupera preferências, e instala programas selecionados via pacman e, na cobertura documentada, via yay/AUR. O foco é Arch Linux e CachyOS com Plasma 6/Wayland x86_64.
 
-## Abrir o configurador
+## Instalar e abrir o configurador
 
-Na raiz do projeto, com Python 3.11+ e PySide6 6.6+ da série 6 disponíveis, execute como usuário comum:
+Para instalar programas de um preset, construa e instale o
+[pacote nativo](packaging/README.md), que inclui o lançador
+`configurador-linux` e as ações PolicyKit. A GUI deve rodar como usuário comum.
+
+Para testar a interface a partir do checkout, sem instalar as integrações
+administrativas, use na raiz do projeto com Python 3.11+ e PySide6 6.6+ da série 6:
 
 ```bash
 PYTHONPATH=src python -m configurador_linux
@@ -22,6 +27,12 @@ Para aplicar, use **Importar para aplicar…**, selecione preferências, gere a
 prévia e autorize individualmente as mudanças. O relatório indica o backup
 privado, que pode ser aberto em **Recuperar backup…**. Veja os
 [limites da aplicação e da recuperação](docs/validation/ETAPA_2.md).
+
+Para instalar programas, inclua-os na seleção. A GUI mostra o lote oficial
+do pacman e, no AUR, separa revisão da receita, construção sem root e
+autorização do artefato. Após verificar os programas selecionados, a GUI
+pode gerar a prévia das preferências. Consulte os
+[limites da primeira versão](docs/validation/ETAPA_3.md).
 
 - [Preparar o laboratório QEMU](experiments/vms/README.md).
 - [Matriz, resultados e limites da etapa 0](docs/validation/ETAPA_0.md).

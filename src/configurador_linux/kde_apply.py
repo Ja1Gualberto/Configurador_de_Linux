@@ -5,7 +5,6 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 
@@ -54,13 +53,7 @@ class Destination:
                 "images": str(self.images)}
 
     def qt(self):
-        try:
-            info = json.loads(self.run(sys.executable, "-m", "configurador_linux.qt_state"))
-            if info["platform"] != "wayland":
-                raise Invalid("A sessão Qt do destino não é Wayland.")
-            return info
-        except (TypeError, KeyError, ValueError):
-            raise Invalid("Não foi possível verificar o estado Qt em Wayland.") from None
+        return adapters.qt_state(self.run)
 
     def globals(self):
         return local_state.read(self.config / "kdeglobals")

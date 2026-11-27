@@ -77,6 +77,14 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaises(Invalid):
                 services.review(result, Selection({"colors"}, set()))
 
+    def test_rescan_reads_fresh_qt_state_after_changes(self):
+        with patch.object(adapters, "environment", return_value=fixture().environment), \
+                patch.object(adapters, "qt_state", return_value={"icons": "new", "font": "new-font", "screens": 1}), \
+                patch.object(adapters, "preferences") as prefs, patch.object(adapters, "packages"), \
+                patch.object(os, "geteuid", return_value=1000):
+            result = services.discover("old", "old-font", 1, "wayland")
+            prefs.assert_called_once_with(result, "new", "new-font", 1)
+
     def test_wallpaper_restricts_paths_and_removes_metadata(self):
         with TemporaryDirectory() as directory:
             root = Path(directory) / "wallpapers"
