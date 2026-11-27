@@ -1,8 +1,8 @@
 # Testes
 
-## Laboratório da etapa 0
+## Verificação local
 
-Com Python 3.11+, executar na raiz:
+Com Python 3.11+ e PySide6 disponíveis, executar na raiz:
 
 ```bash
 python -m unittest discover -s tests -v
@@ -10,13 +10,17 @@ python -m unittest discover -s tests -v
 
 `test_vm_lab.py` cobre caminhos inseguros, preservação de arquivos existentes,
 integridade da ISO e argumentos QEMU sem executar comandos reais de alteração.
-São testes do laboratório, não do futuro núcleo/GUI nem integração real KDE.
+São testes do laboratório, não uma integração real KDE.
 
 `test_guest_inventory.py` cobre diagnóstico com comandos simulados e exclusão
 de identificadores diretos. `test_gui_probe.py` exercita a prova PySide6 em modo
 offscreen, sem comandos externos; é ignorado quando PySide6 está ausente.
 
-Os testes da aplicação acompanharão sua implementação; ainda não há suíte do produto.
+`test_capture.py` cobre seleção e revisão na GUI offscreen, origem de pacotes,
+captura de cores efetivas sem referência, exclusões, imagens sem metadados,
+validação do esquema e exportação sem sobrescrita. Não consulta o KDE real.
+A [aceitação da etapa 1](../docs/validation/ETAPA_1.md) usa o produto em sessões
+Wayland reais e verifica a preservação dos arquivos de origem.
 
 Organização prevista:
 

@@ -1,0 +1,132 @@
+"""Adaptadores de leitura para Arch/CachyOS, pacman e KDE Wayland."""
+
+import base64
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import platform
+import pwd
+import re
+import shutil
+import subprocess
+from urllib.parse import unquote, urlsplit
+
+from .core import Capabilities, Environment, Package
+from .images import clean_png
+from .presets import image_type
+from .security import FONT, MAX_IMAGE, NAME, THEME, VERSION, Invalid, read_regular, text
+
+
+CAPABILITIES = {"kde": Capabilities(), "pacman": Capabilities()}
+TOOLS = ("pacman", "yay", "busctl", "plasma-apply-colorscheme")
+
+
+def query(*args):
+    try:
+        result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                stdin=subprocess.DEVNULL, check=True, timeout=15,
+                                env={**os.environ, "LC_ALL": "C"}, text=True)
+        return result.stdout.strip()
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        raise Invalid("Consulta local indisponível.") from None
+
+
+def environment(run=query):
+    try:
+        distro = platform.freedesktop_os_release().get("ID", "")
+    except OSError:
+        distro = ""
+    try:
+        name, version = run("pacman", "-Q", "plasma-workspace").split()
+        plasma = text(version, VERSION) if name == "plasma-workspace" else ""
+    except ValueError:
+        plasma = ""
+    return Environment(distro, platform.machine(), os.getenv("XDG_CURRENT_DESKTOP", ""),
+                       os.getenv("XDG_SESSION_TYPE", ""), pwd.getpwuid(os.getuid()).pw_name,
+                       str(Path.home()), {cmd: bool(shutil.which(cmd)) for cmd in TOOLS}, plasma)
+
+
+def packages(inventory, run=query):
+    try:
+        installed = run("pacman", "-Q").splitlines()
+    except Invalid:
+        inventory.warnings.append("Não foi possível inventariar os pacotes instalados.")
+        return
+    repos = {}
+    try:
+        sync = run("pacman", "-Sl").splitlines()
+        if not sync:
+            raise Invalid()
+        for line in sync:
+            repo, name, version, *_ = line.split()
+            repos.setdefault(name, []).append((repo, version))
+        fallback = "external"
+    except ValueError:
+        repos.clear()
+        fallback = "unknown"
+        inventory.warnings.append("Bases locais indisponíveis: origem dos pacotes desconhecida.")
+    rejected = 0
+    for line in installed:
+        try:
+            name, version = line.split()
+            text(name, NAME)
+            text(version, VERSION)
+            matches = [repo for repo, candidate in repos.get(name, ()) if candidate == version]
+            if len(matches) == 1:
+                origin, repo = "repository", text(matches[0], NAME)
+            else:
+                origin, repo = ("unknown" if name in repos else fallback), None
+            inventory.packages[name] = Package(name, version, origin, repo)
+        except ValueError:
+            rejected += 1
+    if rejected:
+        inventory.warnings.append(f"{rejected} entrada(s) de pacote excluída(s) por formato suspeito.")
+
+
+def wallpaper(run, screens, root):
+    if screens != 1:
+        raise Invalid("Papel de parede: somente uma tela é suportada.")
+    try:
+        values = json.loads(run("busctl", "--user", "--json=short", "call", "org.kde.plasmashell",
+                                "/PlasmaShell", "org.kde.PlasmaShell", "wallpaper", "u", "0"))["data"][0]
+        if values["wallpaperPlugin"]["data"] != "org.kde.image":
+            raise Invalid("Plugin de papel de parede não suportado.")
+        image = values["Image"]["data"]
+        if image == "" and values["ImageDefault"]["data"] == "":
+            return "default", {}
+        url = urlsplit(image)
+        if url.scheme != "file" or url.netloc or url.query or url.fragment:
+            raise Invalid("Somente imagem local do sistema é suportada.")
+        path = Path(unquote(url.path))
+        if not path.is_relative_to(root) or path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+            raise Invalid("Imagem pessoal ou formato não suportado.")
+        data = clean_png(read_regular(path, MAX_IMAGE))
+        digest = sha256(data).hexdigest()
+        return digest, {digest: {"media_type": image_type(data),
+                                 "base64": base64.b64encode(data).decode("ascii")}}
+    except (KeyError, IndexError, AttributeError, TypeError, ValueError, OSError):
+        raise Invalid("Papel de parede excluído: plugin, caminho ou imagem fora da cobertura.") from None
+
+
+def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/share/wallpapers")):
+    try:
+        schemes = run("plasma-apply-colorscheme", "--list-schemes")
+        current = re.findall(r"^[ \t]*\*[ \t]+(.+?) \(current color scheme\)$", schemes, re.M)
+        if len(current) != 1:
+            raise Invalid()
+        inventory.preferences["colors"] = text(current[0], THEME)
+    except Invalid:
+        inventory.warnings.append("Esquema de cores ausente, suspeito ou não reconhecido.")
+    for key, value, pattern, label in (("icons", icons, THEME, "Tema de ícones"),
+                                       ("font", font, FONT, "Fonte geral")):
+        try:
+            inventory.preferences[key] = text(value, pattern)
+        except Invalid:
+            inventory.warnings.append(f"{label}: valor ausente ou suspeito excluído.")
+    try:
+        value, resources = wallpaper(run, screens, root)
+        inventory.preferences["wallpaper"] = value
+        inventory.resources.update(resources)
+    except Invalid as error:
+        inventory.warnings.append(str(error))

@@ -4,7 +4,7 @@
 
 Este esquema detalha a organização proposta em [PLANEJAMENTO.md](../PLANEJAMENTO.md), respeitando [REQUISITOS.md](../REQUISITOS.md) e as etapas de [PLANO_DE_IMPLEMENTACAO.md](../PLANO_DE_IMPLEMENTACAO.md).
 
-As pastas principais, seus documentos de orientação, o laboratório em `experiments/` e seus testes foram criados. A árvore abaixo é uma **proposta de evolução**, não uma relação de módulos ou funcionalidades do produto implementados. O [registro da validação](validation/ETAPA_0.md) delimita o que foi aprovado para iniciar a implementação.
+O [pacote de captura](../src/README.md) existe em `src/configurador_linux/`, com módulos Python para cada responsabilidade. A árvore abaixo é uma **proposta de evolução**, não uma relação de subpacotes já implementados. A [validação da captura](validation/ETAPA_1.md) registra a cobertura entregue.
 
 Os documentos de referência e as instruções para agentes permanecem na raiz para preservar os caminhos existentes.
 

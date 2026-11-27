@@ -5,7 +5,7 @@
 - Requisitos de produto: [REQUISITOS.md](REQUISITOS.md).
 - Orientações de contribuição e commits: [AGENTS.md](AGENTS.md).
 - Detalhamento das etapas e critérios de conclusão: [PLANO_DE_IMPLEMENTACAO.md](PLANO_DE_IMPLEMENTACAO.md).
-- Status: etapa 0 aprovada no [laboratório QEMU](experiments/vms/README.md); aplicação ainda não implementada. Ver a [matriz de validação](docs/validation/ETAPA_0.md).
+- Status: etapas 0 e 1 concluídas. Ver a [matriz de viabilidade](docs/validation/ETAPA_0.md) e a [validação da captura gráfica](docs/validation/ETAPA_1.md).
 - Python 3 e PySide6/Qt Widgets foram validados para iniciar a GUI. Os detalhes de arquitetura abaixo descrevem o produto planejado.
 
 ## 2. Objetivo e decisões confirmadas
@@ -32,7 +32,7 @@ Na inspeção realizada durante o planejamento, a máquina de desenvolvimento es
 | Terminal | argparse, inicialmente | Interface leve sobre os mesmos serviços do núcleo |
 | Presets | JSON com esquema versionado | Validação, comparação e evolução do formato |
 | Histórico | Git | Versionamento e comparação de capturas |
-| Testes | pytest e pytest-qt | Testes do núcleo e da interface |
+| Testes | unittest e QtTest na etapa 1 | Aproveita a suíte existente e o PySide6 para exercitar a GUI sem novas dependências |
 | Distribuição inicial | Pacote nativo com PKGBUILD | Dependências declaradas e instalação adequada das integrações |
 
 Não começar por aplicação web, Electron ou um grande script Bash. O domínio exige operações locais testáveis, controle de privilégios e tratamento cuidadoso de arquivos.
@@ -61,7 +61,7 @@ Interface gráfica       Terminal
 
 A interface não executará alterações diretamente. Os serviços produzirão operações estruturadas e invocarão adaptadores especializados. A mesma operação deverá ter o mesmo significado no terminal e na interface gráfica.
 
-Estrutura interna da aplicação sugerida, ainda não criada. Há código de preparação do laboratório em `experiments/vms/` e testes isolados em `tests/`; a organização atual e sua evolução estão detalhadas em [docs/ESTRUTURA.md](docs/ESTRUTURA.md).
+Estrutura de evolução sugerida. Na etapa 1, cada responsabilidade implementada ocupa um módulo em `src/configurador_linux/`, conforme o [guia de desenvolvimento](src/README.md). A árvore abaixo inclui expansões futuras.
 
 ```text
 src/configurador_linux/

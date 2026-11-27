@@ -1,11 +1,32 @@
-# Código da aplicação
+# Desenvolvimento da captura
 
-Pasta reservada ao futuro pacote `configurador_linux`, conforme [PLANEJAMENTO.md](../PLANEJAMENTO.md).
+O pacote `configurador_linux` contém a aplicação da etapa 1:
 
-Ainda não há código, pacote Python ou ponto de entrada. A criação da base da aplicação pertence à etapa 1, após a validação técnica.
+| Módulo | Responsabilidade |
+| --- | --- |
+| `core.py` | Ambiente, capacidades, inventário e seleção |
+| `adapters.py` | Consultas de leitura ao sistema, ao pacman e ao Plasma |
+| `services.py` | Descoberta e composição do preset revisável |
+| `security.py`, `images.py` | Campos públicos, leitura limitada, caminhos e normalização de imagens |
+| `presets.py`, `storage.py` | Esquema v1, integridade, leitura e exportação exclusiva |
+| `gui.py`, `__main__.py` | Fluxo Qt Widgets e ponto de entrada |
 
-Separar núcleo, serviços, adaptadores, segurança, armazenamento e interfaces. GUI e terminal compartilharão os mesmos serviços, sem regras de instalação nos componentes visuais.
+Na raiz, com Python 3.11+ e PySide6 `>=6.6,<7` já disponíveis:
 
-A pasta conterá código, não presets pessoais, backups, logs ou artefatos offline. A stack e os comandos de desenvolvimento ainda precisam ser validados e configurados.
+```bash
+PYTHONPATH=src python -m configurador_linux
+python -m unittest discover -s tests -v
+```
 
-Consulte o [esquema de pastas](../docs/ESTRUTURA.md).
+O `pyproject.toml` usa setuptools (68+) e declara o lançador `configurador-linux`.
+Para gerar um wheel local com setuptools e wheel já disponíveis:
+
+```bash
+python -c 'from setuptools.build_meta import build_wheel; build_wheel("dist")'
+```
+
+Opcionalmente, **em um ambiente virtual preparado** com pip, setuptools, wheel e
+PySide6, instalar o projeto com `python -m pip install --no-deps --no-build-isolation .`.
+Não é necessário instalar para executar a partir do checkout. Os limites
+de dependência são declarados para a base; as versões efetivamente exercitadas
+estão no [registro de aceitação](../docs/validation/ETAPA_1.md).

@@ -1,6 +1,6 @@
 # Requisitos — Configurador de Linux
 
-Status: levantamento inicial validado por respostas do usuário; viabilidade técnica aprovada nos limites do [registro de validação](docs/validation/ETAPA_0.md). A aplicação ainda não foi implementada.
+Status: levantamento inicial validado por respostas do usuário; [viabilidade técnica aprovada](docs/validation/ETAPA_0.md) e [captura gráfica entregue com cobertura delimitada](docs/validation/ETAPA_1.md).
 
 Este documento consolida 21 perguntas iniciais e 6 perguntas complementares respondidas interativamente no terminal. Distingue decisões confirmadas, limites técnicos e pontos ainda pendentes. Não define linguagem, framework ou arquitetura definitiva.
 

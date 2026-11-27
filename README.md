@@ -2,11 +2,27 @@
 
 Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplicar configurações por presets, com foco inicial em Arch Linux e CachyOS com KDE Plasma.
 
-**Status:** etapa 0 aprovada em VMs Arch/KDE e CachyOS/KDE. A próxima etapa é construir a base e entregar a captura gráfica. A aplicação ainda não foi implementada.
+**Status:** etapa 1 entregue. A interface detecta o ambiente, permite selecionar preferências e programas, revisar o conteúdo e exportar um preset JSON. A captura foi validada separadamente no Arch Linux e no CachyOS, em Plasma 6/Wayland x86_64. Aplicação de presets e instalação de programas são etapas posteriores.
+
+## Abrir a captura
+
+Na raiz do projeto, com Python 3.11+ e PySide6 6.6+ da série 6 disponíveis, execute como usuário comum:
+
+```bash
+PYTHONPATH=src python -m configurador_linux
+```
+
+1. Confira a distribuição, a sessão, as ferramentas e os avisos no diagnóstico.
+2. Selecione cores, ícones, fonte geral, papel de parede ou programas. Nenhum item começa marcado. Para pacotes externos, confirme AUR somente se conhece a procedência.
+3. Revise os valores, os programas e a miniatura da imagem, quando houver. Confirme a revisão e escolha um **arquivo `.json` novo** para exportar.
+
+O preset contém apenas a seleção. Temas e fontes são referenciados pelo valor local; uma imagem estática elegível do sistema pode acompanhar o manifesto. A ferramenta não publica o arquivo.
 
 - [Preparar o laboratório QEMU](experiments/vms/README.md).
 - [Matriz, resultados e limites da etapa 0](docs/validation/ETAPA_0.md).
-- Testes do laboratório: `python -m unittest discover -s tests -v` (Python 3.11+).
+- [Cobertura, formato e validação da etapa 1](docs/validation/ETAPA_1.md).
+- [Desenvolvimento e empacotamento Python](src/README.md).
+- Testes isolados do produto e do laboratório: `python -m unittest discover -s tests -v`.
 
 ## Documentação
 
@@ -27,12 +43,12 @@ Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplic
 ├── PLANEJAMENTO.md
 ├── PLANO_DE_IMPLEMENTACAO.md
 ├── docs/          # Documentação complementar
-├── experiments/   # Provas técnicas da etapa 0
-├── src/           # Futuro código da aplicação
-├── tests/         # Futuros testes automatizados
+├── experiments/   # Laboratório e provas de aceitação em VMs
+├── src/           # Aplicação de captura
+├── tests/         # Testes isolados do produto e do laboratório
 └── packaging/     # Futuro empacotamento e integrações de instalação
 ```
 
-`experiments/vms/` contém o código do laboratório, `experiments/gui/` a prova isolada de GUI e `tests/` os testes. A estrutura interna da aplicação será criada depois da validação técnica.
+`experiments/gui/` contém a prova isolada da etapa 0; a interface do produto está em `src/configurador_linux/gui.py`.
 
 Presets pessoais, backups, logs, pacotes offline e imagens de VMs devem permanecer fora deste repositório. A aplicação não instalará o Linux nem fará backup geral de arquivos pessoais.

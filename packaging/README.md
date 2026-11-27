@@ -1,6 +1,6 @@
 # Empacotamento e integrações
 
-Pasta reservada às receitas de distribuição e aos arquivos de instalação da aplicação. Ainda não há PKGBUILD, componente administrativo ou comandos de build configurados.
+Pasta reservada às receitas de distribuição nativa e às integrações. O [build do pacote Python](../src/README.md) usa `pyproject.toml` na raiz. Não há PKGBUILD nem componente administrativo do produto na etapa 1.
 
 Organização prevista, sujeita à validação técnica:
 

@@ -5,7 +5,7 @@
 Este projeto é um configurador Linux de pós-instalação baseado em presets. Leia [REQUISITOS.md](REQUISITOS.md) antes de alterar comportamento e [PLANEJAMENTO.md](PLANEJAMENTO.md) antes de implementar arquitetura ou iniciar uma etapa.
 
 - Requisitos descrevem o que foi solicitado; o planejamento descreve a estratégia proposta.
-- A aplicação ainda não foi implementada. Estruturas, ferramentas e funcionalidades planejadas não devem ser apresentadas como existentes.
+- A captura gráfica da etapa 1 está implementada em `src/configurador_linux/`. Não apresentar aplicação de presets, instalação de programas ou outras etapas planejadas como existentes.
 - Manter KDE Plasma como foco e validar Arch Linux e CachyOS separadamente.
 - Debian, Ubuntu e Fedora são expansões futuras. COSMIC não faz parte do suporte confirmado, mesmo que seja a sessão da máquina de desenvolvimento.
 - A primeira versão deve priorizar GUI, captura/aplicação com segurança e programas por pacman/yay.
@@ -50,7 +50,12 @@ Este projeto é um configurador Linux de pós-instalação baseado em presets. L
 
 ## Verificação
 
-A aplicação ainda não tem comandos de build, lint ou testes configurados. Para o laboratório da etapa 0 (Python 3.11+), o comando real é `python -m unittest discover -s tests -v`. A preparação/execução das VMs está documentada em `experiments/vms/README.md`; requer QEMU/KVM/OVMF e autorização para downloads e criação das VMs. Não instalar dependências automaticamente nem confundir esses testes com validação real do KDE ou testes do produto.
+Comandos a partir da raiz (Python 3.11+, PySide6 6.6+ da série 6):
+
+- Executar: `PYTHONPATH=src python -m configurador_linux`.
+- Testes isolados do produto e do laboratório: `python -m unittest discover -s tests -v`.
+- Build com setuptools e wheel disponíveis: `python -c 'from setuptools.build_meta import build_wheel; build_wheel("dist")'`. Instalação opcional em ambiente virtual preparado: `python -m pip install --no-deps --no-build-isolation .`. Não há lint configurado.
+- Aceitação real: seguir `docs/validation/ETAPA_1.md` e `experiments/vms/README.md`. Não instalar dependências automaticamente nem confundir testes isolados com integração KDE.
 
 Para alterações documentais:
 
