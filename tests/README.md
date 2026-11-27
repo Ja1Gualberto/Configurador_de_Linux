@@ -22,6 +22,11 @@ validação do esquema e exportação sem sobrescrita. Não consulta o KDE real.
 A [aceitação da etapa 1](../docs/validation/ETAPA_1.md) usa o produto em sessões
 Wayland reais e verifica a preservação dos arquivos de origem.
 
+`test_apply.py` exercita prévia sem gravação, consentimento, revalidação,
+falhas de backup, recuperação e caminhos inseguros com um destino simulado.
+A [aceitação da etapa 2](../docs/validation/ETAPA_2.md) exercita a aplicação
+e a recuperação reais apenas nas VMs.
+
 Organização prevista:
 
 - `unit/`: testes isolados com diretórios temporários e processos simulados.

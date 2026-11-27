@@ -1,4 +1,4 @@
-"""Interface de captura: diagnóstico → seleção → revisão → exportação."""
+"""Interface de captura, aplicação e recuperação."""
 
 import base64
 import sys
@@ -9,13 +9,14 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
+    QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
     QPlainTextEdit, QPushButton, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import services, storage
+from . import application, services, storage
 from .core import LABELS, Selection
 from .images import decode
+from .kde_apply import Destination
 from .security import Invalid
 
 
@@ -53,11 +54,13 @@ ORIGINS = {"external": "Externo; origem não confirmada", "unknown": "Desconheci
 
 
 class Window(QMainWindow):
-    def __init__(self, discover=services.discover):
+    def __init__(self, discover=services.discover, destination=None):
         super().__init__()
         self.discover = discover
         self.inventory = self.preset = self.task = None
-        self.setWindowTitle("Configurador de Linux — Captura")
+        self.destination = destination if destination is not None else Destination()
+        self.apply_preset = self.proposal = None
+        self.setWindowTitle("Configurador de Linux")
         self.resize(850, 560)
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
@@ -67,6 +70,10 @@ class Window(QMainWindow):
         diagnosis.addWidget(self.report)
         self.refresh = self.button(diagnosis, "Atualizar diagnóstico", self.scan)
         self.select = self.button(diagnosis, "Selecionar itens →", lambda: self.pages.setCurrentIndex(1))
+        actions = QHBoxLayout()
+        diagnosis.addLayout(actions)
+        self.button(actions, "Importar para aplicar…", self.open_preset)
+        self.button(actions, "Recuperar backup…", self.open_backups)
 
         selection = self.page("2. Selecione as preferências e os programas")
         self.filter = QLineEdit()
@@ -93,7 +100,165 @@ class Window(QMainWindow):
         self.button(nav, "← Seleção", lambda: self.pages.setCurrentIndex(1))
         self.save = self.button(nav, "Exportar JSON…", self.save_as)
         self.consent.toggled.connect(self.save.setEnabled)
+        self.setup_apply()
         self.scan()
+
+    def setup_apply(self):
+        self.apply_index = self.pages.count()
+        layout = self.page("Aplicação — escolha as preferências para comparar")
+        self.apply_items = QTreeWidget()
+        self.apply_items.setHeaderLabels(["Incluir", "Valor do preset"])
+        layout.addWidget(self.apply_items)
+        self.asset_preview = QLabel()
+        layout.addWidget(self.asset_preview)
+        nav = QHBoxLayout()
+        layout.addLayout(nav)
+        self.button(nav, "← Início", lambda: self.pages.setCurrentIndex(0))
+        self.button(nav, "Gerar prévia →", self.plan_apply)
+
+        self.backups_index = self.pages.count()
+        layout = self.page("Recuperação — escolha um backup privado deste usuário")
+        self.backup_path = QLabel()
+        self.backup_path.setWordWrap(True)
+        self.backup_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        layout.addWidget(self.backup_path)
+        self.backup_ids = QComboBox()
+        layout.addWidget(self.backup_ids)
+        layout.addStretch()
+        nav = QHBoxLayout()
+        layout.addLayout(nav)
+        self.button(nav, "← Início", lambda: self.pages.setCurrentIndex(0))
+        self.preview_backup = self.button(nav, "Prévia de restauração →", self.plan_restore)
+
+        self.decision_index = self.pages.count()
+        layout = self.page("Prévia — nada foi alterado. Marque somente o que autoriza.")
+        self.decisions = QTreeWidget()
+        self.decisions.setHeaderLabels(["Decisão / item", "Atual", "Pretendido", "Estado e motivo"])
+        layout.addWidget(self.decisions)
+        self.apply_notes = QLabel()
+        self.apply_notes.setWordWrap(True)
+        layout.addWidget(self.apply_notes)
+        self.force_restore = QCheckBox("Autorizo substituir alterações posteriores nos itens de backup marcados.")
+        layout.addWidget(self.force_restore)
+        nav = QHBoxLayout()
+        layout.addLayout(nav)
+        self.button(nav, "← Voltar", self.back_from_decisions)
+        self.commit_plan = self.button(nav, "Executar somente o autorizado", self.commit_proposal)
+
+        self.result_index = self.pages.count()
+        layout = self.page("Relatório — resultado por item")
+        self.apply_report = readonly()
+        layout.addWidget(self.apply_report)
+        nav = QHBoxLayout()
+        layout.addLayout(nav)
+        self.button(nav, "← Início", lambda: self.pages.setCurrentIndex(0))
+        self.button(nav, "Recuperar backup…", self.open_backups)
+
+    def open_preset(self):
+        name, _ = QFileDialog.getOpenFileName(self, "Importar preset para revisão", str(Path.home()), "Preset (*.json)")
+        if name:
+            self.start_task("Validando preset e recursos…", self.show_import, storage.load, Path(name))
+
+    def show_import(self, preset):
+        self.apply_preset = preset
+        self.apply_items.clear()
+        self.asset_preview.clear()
+        for key, value in preset["modules"]["kde"].items():
+            message = value
+            if key == "wallpaper":
+                message = "Padrão do Plasma" if value == "default" else "Imagem incluída no preset"
+            item = QTreeWidgetItem([LABELS[key], message])
+            item.setData(0, ROLE, key)
+            item.setCheckState(0, UNCHECKED)
+            self.apply_items.addTopLevelItem(item)
+        for resource in preset["resources"].values():
+            image = decode(base64.b64decode(resource["base64"]), thumbnail=True)
+            self.asset_preview.setPixmap(QPixmap.fromImage(image))
+        self.apply_items.resizeColumnToContents(0)
+        self.pages.setCurrentIndex(self.apply_index)
+        self.statusBar().showMessage(
+            f"Preset validado. {len(preset['programs'])} programa(s) não serão instalados nesta etapa.")
+
+    @staticmethod
+    def checked(tree):
+        return frozenset(tree.topLevelItem(i).data(0, ROLE) for i in range(tree.topLevelItemCount())
+                         if tree.topLevelItem(i).checkState(0) == CHECKED)
+
+    def plan_apply(self):
+        self.start_task("Comparando sem alterar o destino…", self.show_proposal, application.plan,
+                        self.destination, self.apply_preset, self.checked(self.apply_items))
+
+    def open_backups(self):
+        self.start_task("Localizando backups privados…", self.show_backups, self.destination.backups.list)
+
+    def show_backups(self, identifiers):
+        self.backup_path.setText(str(self.destination.backups.root))
+        self.backup_ids.clear()
+        self.backup_ids.addItems(identifiers)
+        self.preview_backup.setEnabled(bool(identifiers))
+        self.pages.setCurrentIndex(self.backups_index)
+        self.statusBar().showMessage("Selecione um backup." if identifiers else "Não há backups neste destino.")
+
+    def plan_restore(self):
+        self.start_task("Comparando com o backup, sem restaurar…", self.show_proposal, application.recovery,
+                        self.destination, self.backup_ids.currentText())
+
+    def show_proposal(self, proposal):
+        self.proposal = proposal
+        self.decisions.clear()
+        recovering = isinstance(proposal, application.Recovery)
+        self.force_restore.setChecked(False)
+        self.force_restore.setVisible(recovering and bool(proposal.conflicts))
+        for change in proposal.items:
+            name = LABELS.get(change.key, "Arquivo kdeglobals (restauração integral)")
+            status = change.status + (" — " + change.detail if change.detail else "")
+            item = QTreeWidgetItem([name, change.current, change.desired, status])
+            item.setData(0, ROLE, change.key)
+            if change.status == "decisão":
+                item.setCheckState(0, UNCHECKED)
+            self.decisions.addTopLevelItem(item)
+        self.decisions.resizeColumnToContents(0)
+        notes = (
+            "O estado substituído também recebe backup. Restaurar kdeglobals substitui o arquivo inteiro."
+            if recovering else "\n".join(proposal.warnings)
+        )
+        self.apply_notes.setText(notes)
+        self.pages.setCurrentIndex(self.decision_index)
+        self.statusBar().showMessage("Desmarcado = preservar o estado atual.")
+
+    def back_from_decisions(self):
+        self.pages.setCurrentIndex(self.backups_index if isinstance(self.proposal, application.Recovery)
+                                   else self.apply_index)
+
+    def commit_proposal(self):
+        selected = self.checked(self.decisions)
+        if isinstance(self.proposal, application.Recovery):
+            force = self.force_restore.isChecked()
+            if selected & self.proposal.conflicts and not force:
+                self.statusBar().showMessage("Confirme separadamente a substituição de alterações posteriores.")
+                return
+            method, args = application.restore, (force,)
+        else:
+            method, args = application.execute, ()
+        self.start_task("Revalidando e executando somente as mudanças autorizadas…", self.show_result,
+                        method, self.destination, self.proposal, selected, *args)
+
+    def show_result(self, result):
+        lines = []
+        for item in result.items:
+            name = LABELS.get(item.key, "Arquivo kdeglobals")
+            lines.append(f"{name}: {item.status}" + (f" — {item.detail}" if item.detail else ""))
+        if result.backup:
+            lines.extend(("", f"Backup privado: {result.backup}", "Não compartilhe arquivos de backup."))
+            # Um inventário anterior à escrita não deve alimentar nova captura.
+            self.select.setEnabled(False)
+            self.report.setPlainText("Atualize o diagnóstico antes de capturar o estado atual.")
+        if result.warning:
+            lines.extend(("", result.warning))
+        lines.extend(("", "Reabra os aplicativos para verificar cores, ícones ou fonte. Nenhuma sessão foi encerrada."))
+        self.apply_report.setPlainText("\n".join(lines))
+        self.pages.setCurrentIndex(self.result_index)
+        self.statusBar().showMessage("Operação finalizada; confira o relatório.")
 
     def page(self, title):
         page = QWidget()

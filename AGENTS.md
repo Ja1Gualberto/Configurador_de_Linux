@@ -5,7 +5,7 @@
 Este projeto é um configurador Linux de pós-instalação baseado em presets. Leia [REQUISITOS.md](REQUISITOS.md) antes de alterar comportamento e [PLANEJAMENTO.md](PLANEJAMENTO.md) antes de implementar arquitetura ou iniciar uma etapa.
 
 - Requisitos descrevem o que foi solicitado; o planejamento descreve a estratégia proposta.
-- A captura gráfica da etapa 1 está implementada em `src/configurador_linux/`. Não apresentar aplicação de presets, instalação de programas ou outras etapas planejadas como existentes.
+- Captura, aplicação e recuperação de preferências dentro da cobertura das etapas 1 e 2 estão em `src/configurador_linux/`. Não apresentar instalação de programas ou outras etapas planejadas como existentes.
 - Manter KDE Plasma como foco e validar Arch Linux e CachyOS separadamente.
 - Debian, Ubuntu e Fedora são expansões futuras. COSMIC não faz parte do suporte confirmado, mesmo que seja a sessão da máquina de desenvolvimento.
 - A primeira versão deve priorizar GUI, captura/aplicação com segurança e programas por pacman/yay.
@@ -55,7 +55,7 @@ Comandos a partir da raiz (Python 3.11+, PySide6 6.6+ da série 6):
 - Executar: `PYTHONPATH=src python -m configurador_linux`.
 - Testes isolados do produto e do laboratório: `python -m unittest discover -s tests -v`.
 - Build com setuptools e wheel disponíveis: `python -c 'from setuptools.build_meta import build_wheel; build_wheel("dist")'`. Instalação opcional em ambiente virtual preparado: `python -m pip install --no-deps --no-build-isolation .`. Não há lint configurado.
-- Aceitação real: seguir `docs/validation/ETAPA_1.md` e `experiments/vms/README.md`. Não instalar dependências automaticamente nem confundir testes isolados com integração KDE.
+- Aceitação real: seguir `docs/validation/ETAPA_1.md`, `docs/validation/ETAPA_2.md` e `experiments/vms/README.md`. Não instalar dependências automaticamente nem confundir testes isolados com integração KDE.
 
 Para alterações documentais:
 

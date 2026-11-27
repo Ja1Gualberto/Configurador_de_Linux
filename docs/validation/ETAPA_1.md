@@ -85,4 +85,5 @@ expansão de variáveis da origem. Recursos não selecionados ficam de fora.
 tipos, campos, duplicatas, referências e integridade antes de devolvê-lo como
 dados. Não existe execução do conteúdo importado. A exportação usa um novo
 arquivo privado, recusa caminhos com travessia ou links e não substitui um
-destino existente. Aplicar e restaurar configurações é trabalho da etapa 2.
+destino existente. Para aplicação e restauração, ver a
+[etapa 2](ETAPA_2.md).

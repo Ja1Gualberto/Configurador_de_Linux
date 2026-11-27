@@ -1,12 +1,15 @@
 # Desenvolvimento da captura
 
-O pacote `configurador_linux` contém a aplicação da etapa 1:
+O pacote `configurador_linux` contém a captura e a aplicação de presets:
 
 | Módulo | Responsabilidade |
 | --- | --- |
 | `core.py` | Ambiente, capacidades, inventário e seleção |
 | `adapters.py` | Consultas de leitura ao sistema, ao pacman e ao Plasma |
 | `services.py` | Descoberta e composição do preset revisável |
+| `application.py` | Prévia, decisões, execução, verificação e recuperação |
+| `kde_apply.py`, `qt_state.py` | Escrita restrita e verificação em novo cliente Qt |
+| `local_state.py` | Backups, trava e substituição de arquivos locais |
 | `security.py`, `images.py` | Campos públicos, leitura limitada, caminhos e normalização de imagens |
 | `presets.py`, `storage.py` | Esquema v1, integridade, leitura e exportação exclusiva |
 | `gui.py`, `__main__.py` | Fluxo Qt Widgets e ponto de entrada |

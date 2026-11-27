@@ -22,11 +22,11 @@ CAPABILITIES = {"kde": Capabilities(), "pacman": Capabilities()}
 TOOLS = ("pacman", "yay", "busctl", "plasma-apply-colorscheme")
 
 
-def query(*args):
+def query(*args, overrides=None):
     try:
         result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 stdin=subprocess.DEVNULL, check=True, timeout=15,
-                                env={**os.environ, "LC_ALL": "C"}, text=True)
+                                env={**os.environ, "LC_ALL": "C", **(overrides or {})}, text=True)
         return result.stdout.strip()
     except (OSError, subprocess.SubprocessError, UnicodeError):
         raise Invalid("Consulta local indisponível.") from None
@@ -111,11 +111,7 @@ def wallpaper(run, screens, root):
 
 def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/share/wallpapers")):
     try:
-        schemes = run("plasma-apply-colorscheme", "--list-schemes")
-        current = re.findall(r"^[ \t]*\*[ \t]+(.+?) \(current color scheme\)$", schemes, re.M)
-        if len(current) != 1:
-            raise Invalid()
-        inventory.preferences["colors"] = text(current[0], THEME)
+        inventory.preferences["colors"], _ = colors(run)
     except Invalid:
         inventory.warnings.append("Esquema de cores ausente, suspeito ou não reconhecido.")
     for key, value, pattern, label in (("icons", icons, THEME, "Tema de ícones"),
@@ -130,3 +126,12 @@ def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/shar
         inventory.resources.update(resources)
     except Invalid as error:
         inventory.warnings.append(str(error))
+
+
+def colors(run=query):
+    out = run("plasma-apply-colorscheme", "--list-schemes")
+    current = re.findall(r"^[ \t]*\*[ \t]+(.+?) \(current color scheme\)$", out, re.M)
+    if len(current) != 1:
+        raise Invalid("Esquema atual não identificado.")
+    names = re.findall(r"^[ \t]*\*[ \t]+(.+?)(?: \(current color scheme\))?$", out, re.M)
+    return text(current[0], THEME), frozenset(names)

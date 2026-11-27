@@ -2,9 +2,9 @@
 
 Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplicar configurações por presets, com foco inicial em Arch Linux e CachyOS com KDE Plasma.
 
-**Status:** etapa 1 entregue. A interface detecta o ambiente, permite selecionar preferências e programas, revisar o conteúdo e exportar um preset JSON. A captura foi validada separadamente no Arch Linux e no CachyOS, em Plasma 6/Wayland x86_64. Aplicação de presets e instalação de programas são etapas posteriores.
+**Status:** etapas 1 e 2 entregues. A interface captura, exporta, aplica e recupera preferências dentro da cobertura validada no Arch Linux e no CachyOS com Plasma 6/Wayland x86_64. O inventário de programas já pode ser exportado; a instalação é da etapa 3.
 
-## Abrir a captura
+## Abrir o configurador
 
 Na raiz do projeto, com Python 3.11+ e PySide6 6.6+ da série 6 disponíveis, execute como usuário comum:
 
@@ -17,6 +17,11 @@ PYTHONPATH=src python -m configurador_linux
 3. Revise os valores, os programas e a miniatura da imagem, quando houver. Confirme a revisão e escolha um **arquivo `.json` novo** para exportar.
 
 O preset contém apenas a seleção. Temas e fontes são referenciados pelo valor local; uma imagem estática elegível do sistema pode acompanhar o manifesto. A ferramenta não publica o arquivo.
+
+Para aplicar, use **Importar para aplicar…**, selecione preferências, gere a
+prévia e autorize individualmente as mudanças. O relatório indica o backup
+privado, que pode ser aberto em **Recuperar backup…**. Veja os
+[limites da aplicação e da recuperação](docs/validation/ETAPA_2.md).
 
 - [Preparar o laboratório QEMU](experiments/vms/README.md).
 - [Matriz, resultados e limites da etapa 0](docs/validation/ETAPA_0.md).
