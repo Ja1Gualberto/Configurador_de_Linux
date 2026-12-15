@@ -4,7 +4,7 @@ from dataclasses import asdict
 import os
 
 from . import adapters
-from .core import Inventory
+from .core import Inventory, Selection
 from .presets import validate
 from .security import Invalid
 
@@ -29,7 +29,7 @@ def discover(icons, font, screens, backend):
     return result
 
 
-def review(inventory, selection):
+def _build_payload(inventory, selection):
     if (not inventory.environment.supported or not selection.preferences <= inventory.preferences.keys()
             or not selection.packages <= inventory.packages.keys()
             or not selection.confirmed_aur <= selection.packages):
@@ -44,5 +44,47 @@ def review(inventory, selection):
             item["origin"] = "aur-user-confirmed"
         programs.append(item)
     resources = {k: v.copy() for k, v in inventory.resources.items() if k == preferences.get("wallpaper")}
+    return preferences, programs, resources
+
+
+def review(inventory, selection):
+    preferences, programs, resources = _build_payload(inventory, selection)
     return validate({"schema_version": 1, "environment": inventory.environment.portable(),
                      "modules": {"kde": preferences}, "programs": programs, "resources": resources})
+
+
+def review_profile(inventory, selection, *, profile, base=None, removals_kde=(), removals_programs=()):
+    preferences, programs, resources = _build_payload(inventory, selection)
+    return validate({
+        "schema_version": 2,
+        "profile": profile,
+        "base": base,
+        "environment": inventory.environment.portable(),
+        "modules": {"kde": preferences},
+        "programs": programs,
+        "resources": resources,
+        "removals": {
+            "kde": sorted(set(removals_kde)),
+            "programs": sorted(set(removals_programs)),
+        },
+    })
+
+
+def selection_from_preset(inventory, preset):
+    """Mapeia itens de um preset (v1 ou v2) sobre o inventário atual para recaptura."""
+    validate(preset)
+    wanted_prefs = set(preset["modules"]["kde"].keys())
+    wanted_progs = {item["name"]: item for item in preset["programs"]}
+    prefs = frozenset(k for k in wanted_prefs if k in inventory.preferences)
+    pkgs = frozenset(name for name in wanted_progs if name in inventory.packages)
+    confirmed_aur = frozenset(
+        name for name in pkgs
+        if wanted_progs[name]["origin"] == "aur-user-confirmed"
+        and inventory.packages[name].origin == "external"
+    )
+    missing = []
+    for key in sorted(wanted_prefs - prefs):
+        missing.append(f"Preferência '{key}' do preset anterior não foi detectada no estado atual.")
+    for name in sorted(wanted_progs.keys() - pkgs):
+        missing.append(f"Programa '{name}' do preset anterior não está instalado no estado atual.")
+    return Selection(prefs, pkgs, confirmed_aur), tuple(missing)

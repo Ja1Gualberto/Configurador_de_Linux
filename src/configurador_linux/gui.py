@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import application, programs, services, storage
+from . import application, comparison, git_history, profiles, programs, services, storage
 from .core import LABELS, Selection
 from .gui_packages import PackageWorkflow
 from .images import decode
@@ -60,10 +60,12 @@ class Window(QMainWindow):
         self.discover = discover
         self.inventory = self.preset = self.task = None
         self.destination = destination if destination is not None else Destination()
-        self.apply_preset = self.proposal = None
+        self.apply_preset = self.resolved_preset = self.proposal = None
+        self.update_target = None
+        self.history_path = None
         self.package_requirements = ()
         self.setWindowTitle("Configurador de Linux")
-        self.resize(850, 560)
+        self.resize(900, 620)
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
 
@@ -71,13 +73,17 @@ class Window(QMainWindow):
         self.report = readonly()
         diagnosis.addWidget(self.report)
         self.refresh = self.button(diagnosis, "Atualizar diagnóstico", self.scan)
-        self.select = self.button(diagnosis, "Selecionar itens →", lambda: self.pages.setCurrentIndex(1))
+        self.select = self.button(diagnosis, "Selecionar itens →", self.start_new_capture)
         actions = QHBoxLayout()
         diagnosis.addLayout(actions)
         self.button(actions, "Importar para aplicar…", self.open_preset)
+        self.recapture_btn = self.button(actions, "Atualizar preset existente…", self.open_recapture)
+        self.history_btn = self.button(actions, "Histórico Git…", self.open_history)
         self.button(actions, "Recuperar backup…", self.open_backups)
 
         selection = self.page("2. Selecione as preferências e os programas")
+        self.selection_mode = QLabel("Modo: nova captura")
+        selection.addWidget(self.selection_mode)
         self.filter = QLineEdit()
         self.filter.setPlaceholderText("Filtrar por nome (a seleção é preservada)")
         self.filter.textChanged.connect(self.filter_items)
@@ -95,22 +101,37 @@ class Window(QMainWindow):
         review.addWidget(self.preview)
         self.thumbnail = QLabel()
         review.addWidget(self.thumbnail)
-        self.consent = QCheckBox("Revisei os valores, os programas e os recursos selecionados.")
+        profile_row = QHBoxLayout()
+        review.addLayout(profile_row)
+        self.profile_name = QLineEdit()
+        self.profile_name.setPlaceholderText("Opcional (v2): nome do perfil/variação")
+        profile_row.addWidget(self.profile_name)
+        self.base_path = QLineEdit()
+        self.base_path.setPlaceholderText("Opcional (v2): caminho relativo da base (ex.: base.json)")
+        profile_row.addWidget(self.base_path)
+        self.consent = QCheckBox("Revisei os valores, as diferenças, os programas e os recursos selecionados.")
         review.addWidget(self.consent)
         nav = QHBoxLayout()
         review.addLayout(nav)
         self.button(nav, "← Seleção", lambda: self.pages.setCurrentIndex(1))
+        self.update_btn = self.button(nav, "Atualizar arquivo original", self.update_existing)
+        self.update_btn.setVisible(False)
+        self.update_btn.setEnabled(False)
         self.save = self.button(nav, "Exportar JSON…", self.save_as)
-        self.consent.toggled.connect(self.save.setEnabled)
+        self.consent.toggled.connect(self._sync_review_buttons)
         self.setup_apply()
+        self.setup_history()
         self.packages = PackageWorkflow(self)
         self.scan()
 
     def setup_apply(self):
         self.apply_index = self.pages.count()
-        layout = self.page("Aplicação — escolha preferências e programas para comparar")
+        layout = self.page("Aplicação — confira o preset efetivo e escolha o que comparar")
+        self.effective_summary = readonly()
+        self.effective_summary.setMaximumHeight(160)
+        layout.addWidget(self.effective_summary)
         self.apply_items = QTreeWidget()
-        self.apply_items.setHeaderLabels(["Incluir", "Valor do preset"])
+        self.apply_items.setHeaderLabels(["Incluir", "Valor do preset", "Origem na composição"])
         layout.addWidget(self.apply_items)
         self.asset_preview = QLabel()
         layout.addWidget(self.asset_preview)
@@ -157,25 +178,75 @@ class Window(QMainWindow):
         self.button(nav, "← Início", lambda: self.pages.setCurrentIndex(0))
         self.button(nav, "Recuperar backup…", self.open_backups)
 
+    def setup_history(self):
+        self.history_index = self.pages.count()
+        layout = self.page("Histórico Git — consultar revisões e comparar versões (sem envio automático)")
+        self.history_file = QLabel()
+        self.history_file.setWordWrap(True)
+        layout.addWidget(self.history_file)
+        row = QHBoxLayout()
+        layout.addLayout(row)
+        self.history_rev_a = QComboBox()
+        row.addWidget(self.history_rev_a)
+        self.history_rev_b = QComboBox()
+        row.addWidget(self.history_rev_b)
+        self.compare_btn = self.button(row, "Comparar versões", self.compare_history)
+        self.history_diff = readonly()
+        layout.addWidget(self.history_diff)
+        commit_row = QHBoxLayout()
+        layout.addLayout(commit_row)
+        self.commit_message = QLineEdit()
+        self.commit_message.setPlaceholderText("Mensagem explícita para commit local deste .json (opcional)")
+        commit_row.addWidget(self.commit_message)
+        self.git_commit_consent = QCheckBox("Autorizo registrar apenas este arquivo no Git local (sem push).")
+        layout.addWidget(self.git_commit_consent)
+        self.git_commit_btn = self.button(layout, "Registrar commit local", self.commit_history)
+        self.git_commit_btn.setEnabled(False)
+        self.commit_message.textChanged.connect(self._sync_commit_button)
+        self.git_commit_consent.toggled.connect(self._sync_commit_button)
+        self.button(layout, "← Início", lambda: self.pages.setCurrentIndex(0))
+
+    def _sync_commit_button(self, *_):
+        self.git_commit_btn.setEnabled(
+            bool(self.history_path) and self.git_commit_consent.isChecked()
+            and bool(self.commit_message.text().strip())
+        )
+
+    def _sync_review_buttons(self, *_):
+        checked = self.consent.isChecked()
+        self.save.setEnabled(checked)
+        self.update_btn.setEnabled(checked and self.update_target is not None)
+
+    def start_new_capture(self):
+        self.update_target = None
+        self.selection_mode.setText("Modo: nova captura")
+        self.pages.setCurrentIndex(1)
+
     def open_preset(self):
         name, _ = QFileDialog.getOpenFileName(self, "Importar preset para revisão", str(Path.home()), "Preset (*.json)")
         if name:
-            self.start_task("Validando preset e recursos…", self.show_import, storage.load, Path(name))
+            self.start_task("Validando e compondo preset…", self.show_import, storage.load_resolved, Path(name))
 
-    def show_import(self, preset):
+    def show_import(self, loaded):
+        resolved = loaded if isinstance(loaded, profiles.ResolvedPreset) else profiles.resolve(loaded)
+        self.resolved_preset = resolved
+        preset = resolved.effective
         self.apply_preset = preset
+        self.effective_summary.setPlainText(profiles.format_summary(resolved))
         self.apply_items.clear()
         self.asset_preview.clear()
         for key, value in preset["modules"]["kde"].items():
             message = value
             if key == "wallpaper":
                 message = "Padrão do Plasma" if value == "default" else "Imagem incluída no preset"
-            item = QTreeWidgetItem([LABELS[key], message])
+            origin = resolved.origins.get(f"kde:{key}", "")
+            item = QTreeWidgetItem([LABELS[key], message, origin])
             item.setData(0, ROLE, key)
             item.setCheckState(0, UNCHECKED)
             self.apply_items.addTopLevelItem(item)
         for program in preset["programs"]:
-            item = QTreeWidgetItem([program["name"], f"{program['version']} / {program['origin']}"])
+            origin = resolved.origins.get(f"program:{program['name']}", "")
+            item = QTreeWidgetItem([program["name"], f"{program['version']} / {program['origin']}", origin])
             item.setData(0, ROLE, ("package", program["name"]))
             item.setCheckState(0, UNCHECKED)
             self.apply_items.addTopLevelItem(item)
@@ -185,7 +256,95 @@ class Window(QMainWindow):
         self.apply_items.resizeColumnToContents(0)
         self.pages.setCurrentIndex(self.apply_index)
         self.statusBar().showMessage(
-            f"Preset validado. {len(preset['programs'])} programa(s) disponíveis para seleção.")
+            f"Preset efetivo composto ({len(resolved.chain)} camada(s)); "
+            f"{len(preset['programs'])} programa(s) disponíveis.")
+
+    def open_recapture(self):
+        if self.inventory is None or not self.inventory.environment.supported:
+            self.statusBar().showMessage("Atualize o diagnóstico em um ambiente suportado antes de recapturar.")
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "Selecionar preset para atualizar", str(Path.home()), "Preset (*.json)")
+        if name:
+            self.start_task("Carregando preset para recaptura…", self.prepare_recapture,
+                            lambda p: (p, *storage.load_raw(p)), Path(name))
+
+    def prepare_recapture(self, loaded):
+        path, doc, raw = loaded
+        selection, missing = services.selection_from_preset(self.inventory, doc)
+        self.update_target = (path, raw, doc)
+        self.selection_mode.setText(f"Modo: atualização de {path.name}")
+        if doc["schema_version"] == 2:
+            self.profile_name.setText(doc["profile"])
+            self.base_path.setText(doc["base"] or "")
+        else:
+            self.profile_name.clear()
+            self.base_path.clear()
+        for item in self.items():
+            group, key = item.data(0, ROLE)
+            checked = (key in selection.preferences) if group == "kde" else (key in selection.packages)
+            item.setCheckState(0, CHECKED if checked else UNCHECKED)
+            if group == "package" and item.checkState(3) in (CHECKED, UNCHECKED):
+                item.setCheckState(3, CHECKED if key in selection.confirmed_aur else UNCHECKED)
+        self.pages.setCurrentIndex(1)
+        self.statusBar().showMessage(
+            " ".join(missing) if missing else "Itens do preset anterior marcados para recaptura.")
+
+    def open_history(self):
+        name, _ = QFileDialog.getOpenFileName(self, "Consultar histórico Git de preset", str(Path.home()), "Preset (*.json)")
+        if name:
+            path = Path(name)
+            self.start_task("Consultando histórico local no Git…", self.show_history,
+                            lambda p: (p, git_history.history(p)), path)
+
+    def show_history(self, loaded):
+        path, entries = loaded
+        self.history_path = path
+        self.history_file.setText(f"Arquivo: {path}")
+        self.history_rev_a.clear()
+        self.history_rev_b.clear()
+        self.history_rev_b.addItem("Estado atual no disco", None)
+        for item in entries:
+            label = f"{item.short} — {item.date} — {item.subject}"
+            self.history_rev_a.addItem(label, item.commit)
+            self.history_rev_b.addItem(label, item.commit)
+        self.compare_btn.setEnabled(bool(entries))
+        self.commit_message.clear()
+        self.git_commit_consent.setChecked(False)
+        self._sync_commit_button()
+        self.history_diff.setPlainText(
+            f"{len(entries)} revisão(ões) encontrada(s). Selecione duas versões para comparar."
+            if entries else "Nenhuma revisão anterior para este arquivo no repositório Git."
+        )
+        self.pages.setCurrentIndex(self.history_index)
+        self.statusBar().showMessage("Histórico Git carregado.")
+
+    def compare_history(self):
+        if not self.history_path or self.history_rev_a.count() == 0:
+            return
+        rev_a = self.history_rev_a.currentData()
+        rev_b = self.history_rev_b.currentData()
+        self.start_task("Validando e comparando revisões…", self.show_history_diff,
+                        git_history.compare, self.history_path, rev_a, rev_b)
+
+    def show_history_diff(self, diff):
+        self.history_diff.setPlainText(comparison.format_diff(diff, title="Comparação entre revisões"))
+        self.statusBar().showMessage("Comparação concluída.")
+
+    def commit_history(self):
+        if not self.history_path or not self.git_commit_consent.isChecked():
+            return
+        msg = self.commit_message.text().strip()
+        if not msg:
+            return
+        self.start_task("Registrando revisão local no Git…", self.history_committed,
+                        git_history.commit_preset, self.history_path, msg)
+
+    def history_committed(self, commit_hash):
+        self.git_commit_consent.setChecked(False)
+        self.commit_message.clear()
+        self.statusBar().showMessage(f"Revisão registrada localmente: {commit_hash[:12]}")
+        self.start_task("Atualizando histórico Git…", self.show_history,
+                        lambda p: (p, git_history.history(p)), self.history_path)
 
     @staticmethod
     def checked(tree):
@@ -324,7 +483,8 @@ class Window(QMainWindow):
         self.select.setEnabled(False)
         self.report.clear()
         self.tree.clear()
-        self.inventory = self.preset = None
+        self.inventory = self.preset = self.update_target = None
+        self.selection_mode.setText("Modo: nova captura")
         self.start_task("Consultando ambiente e bases locais…", self.display, self.discover,
                         QIcon.themeName(), app.font().toString(), len(app.screens()), app.platformName())
 
@@ -371,35 +531,65 @@ class Window(QMainWindow):
             item.setHidden(query.casefold() not in item.text(0).casefold())
 
     def review(self):
-        prefs, programs, aur = set(), set(), set()
+        prefs, progs, aur = set(), set(), set()
         for item in self.items():
             if item.checkState(0) != CHECKED:
                 continue
             group, key = item.data(0, ROLE)
-            (prefs if group == "kde" else programs).add(key)
+            (prefs if group == "kde" else progs).add(key)
             if group == "package" and item.checkState(3) == CHECKED:
                 aur.add(key)
-        if not (prefs or programs):
+        if not (prefs or progs):
             self.statusBar().showMessage("Selecione ao menos um item.")
             return
+        selection = Selection(frozenset(prefs), frozenset(progs), frozenset(aur))
+        profile = self.profile_name.text().strip() or None
+        base = self.base_path.text().strip() or None
+        if base and not profile:
+            self.statusBar().showMessage("Informe um nome de perfil para usar uma base v2.")
+            return
+        diff_block = ""
         try:
-            self.preset = services.review(self.inventory, Selection(frozenset(prefs), frozenset(programs),
-                                                                  frozenset(aur)))
+            if self.update_target is not None:
+                _, _, prev_doc = self.update_target
+                self.preset, diff = comparison.recapture(
+                    self.inventory, selection, prev_doc, profile=profile, base=base
+                )
+                diff_block = comparison.format_diff(diff, title="Diferenças em relação ao preset anterior") + "\n\n"
+            elif profile is not None:
+                self.preset = services.review_profile(self.inventory, selection, profile=profile, base=base)
+            else:
+                self.preset = services.review(self.inventory, selection)
         except Invalid as error:
             self.statusBar().showMessage(str(error))
             return
         summary = {**self.preset, "resources": {
             digest: {"media_type": asset["media_type"], "conteúdo": "Imagem do sistema incluída no JSON"}
             for digest, asset in self.preset["resources"].items()}}
-        self.preview.setPlainText(json.dumps(summary, ensure_ascii=False, indent=2))
+        self.preview.setPlainText(diff_block + json.dumps(summary, ensure_ascii=False, indent=2))
         self.thumbnail.clear()
         for asset in self.preset["resources"].values():
             image = decode(base64.b64decode(asset["base64"]), thumbnail=True)
             self.thumbnail.setPixmap(QPixmap.fromImage(image))
+        self.update_btn.setVisible(self.update_target is not None)
         self.consent.setChecked(False)
-        self.save.setEnabled(False)
+        self._sync_review_buttons()
         self.pages.setCurrentIndex(2)
         self.statusBar().showMessage("Usuário e pasta pessoal não integram a exportação.")
+
+    def update_existing(self):
+        if self.preset is None or self.update_target is None or not self.consent.isChecked():
+            return
+        path, expected_bytes, _ = self.update_target
+        self.start_task("Atualizando preset original após revisão…", self.updated,
+                        storage.update, path, expected_bytes, self.preset)
+
+    def updated(self, _):
+        if self.update_target is not None:
+            path, _, _ = self.update_target
+            doc, raw = storage.load_raw(path)
+            self.update_target = (path, raw, doc)
+        self.statusBar().showMessage("Preset atualizado localmente (sem commit automático no Git).")
 
     def save_as(self):
         if self.preset is None or not self.consent.isChecked():
