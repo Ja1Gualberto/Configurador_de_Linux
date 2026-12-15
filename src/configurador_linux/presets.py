@@ -1,4 +1,4 @@
-"""Esquema fechado v1. Recursos autocontidos são dados, nunca destinos de escrita."""
+"""Esquemas fechados v1 e v2. Recursos autocontidos são dados, nunca destinos de escrita."""
 
 import base64
 from hashlib import sha256
@@ -6,12 +6,12 @@ import json
 
 from .core import LABELS
 from .images import decode
-from .security import FONT, MAX_IMAGE, MAX_JSON, NAME, THEME, VERSION, Invalid, text
+from .security import FONT, MAX_IMAGE, MAX_JSON, NAME, PROFILE, THEME, VERSION, Invalid, relative_json_path, text
 
 
 def require(ok):
     if not ok:
-        raise Invalid("Preset inválido ou fora da cobertura da versão 1.")
+        raise Invalid("Preset inválido ou fora da cobertura suportada.")
 
 
 def keys(obj, fields):
@@ -24,18 +24,17 @@ def image_type(data):
     raise Invalid("Recurso do manifesto não reconhecido como PNG normalizado.")
 
 
-def validate(doc):
-    keys(doc, ("schema_version", "environment", "modules", "programs", "resources"))
-    require(type(doc["schema_version"]) is int and doc["schema_version"] == 1)
-    env = doc["environment"]
+def _validate_environment(env):
     keys(env, ("distribution", "architecture", "desktop", "session", "plasma"))
     require(env["distribution"] in ("arch", "cachyos") and env["architecture"] == "x86_64"
             and env["desktop"] == "KDE" and env["session"] == "wayland")
     text(env["plasma"], r"6\.[0-9][A-Za-z0-9._+-]{0,63}")
-    keys(doc["modules"], ("kde",))
-    prefs = doc["modules"]["kde"]
+
+
+def _validate_modules_and_resources(modules, assets):
+    keys(modules, ("kde",))
+    prefs = modules["kde"]
     require(isinstance(prefs, dict) and set(prefs) <= LABELS.keys())
-    assets = doc["resources"]
     require(isinstance(assets, dict))
     wallpaper = prefs.get("wallpaper", "default")
     text(wallpaper, r"default|[0-9a-f]{64}")
@@ -53,8 +52,11 @@ def validate(doc):
             raise Invalid("Recurso com codificação inválida.") from None
         require(len(data) <= MAX_IMAGE and sha256(data).hexdigest() == digest
                 and image_type(data) == asset["media_type"])
-    programs = doc["programs"]
-    require(isinstance(programs, list) and len(programs) <= 20000 and (prefs or programs))
+    return prefs
+
+
+def _validate_programs(programs):
+    require(isinstance(programs, list) and len(programs) <= 20000)
     names = set()
     for item in programs:
         keys(item, ("name", "version", "origin", "repository"))
@@ -67,7 +69,51 @@ def validate(doc):
             text(item["repository"], NAME)
         else:
             require(item["repository"] is None)
-    return doc
+    return names
+
+
+def _validate_removals(removals, prefs, program_names):
+    keys(removals, ("kde", "programs"))
+    kde_removals = removals["kde"]
+    prog_removals = removals["programs"]
+    require(isinstance(kde_removals, list) and isinstance(prog_removals, list))
+    seen_kde = set()
+    for key in kde_removals:
+        require(isinstance(key, str) and key in LABELS and key not in seen_kde and key not in prefs)
+        seen_kde.add(key)
+    seen_progs = set()
+    for name in prog_removals:
+        text(name, NAME)
+        require(name not in seen_progs and name not in program_names)
+        seen_progs.add(name)
+    return seen_kde, seen_progs
+
+
+def validate(doc):
+    require(isinstance(doc, dict) and type(doc.get("schema_version")) is int)
+    version = doc["schema_version"]
+    if version == 1:
+        keys(doc, ("schema_version", "environment", "modules", "programs", "resources"))
+        _validate_environment(doc["environment"])
+        prefs = _validate_modules_and_resources(doc["modules"], doc["resources"])
+        _validate_programs(doc["programs"])
+        require(bool(prefs or doc["programs"]))
+        return doc
+    if version == 2:
+        keys(doc, ("schema_version", "profile", "base", "environment", "modules", "programs", "resources", "removals"))
+        text(doc["profile"], PROFILE)
+        if doc["base"] is not None:
+            relative_json_path(doc["base"])
+        _validate_environment(doc["environment"])
+        prefs = _validate_modules_and_resources(doc["modules"], doc["resources"])
+        program_names = _validate_programs(doc["programs"])
+        seen_kde, seen_progs = _validate_removals(doc["removals"], prefs, program_names)
+        if doc["base"] is None:
+            require(bool(prefs or doc["programs"]) and not seen_kde and not seen_progs)
+        else:
+            require(bool(prefs or doc["programs"] or seen_kde or seen_progs))
+        return doc
+    raise Invalid("Versão de esquema do preset não suportada.")
 
 
 def parse(data):
@@ -84,4 +130,4 @@ def parse(data):
             decode(base64.b64decode(asset["base64"]), thumbnail=True)
         return doc
     except (ValueError, RecursionError) as error:
-        raise Invalid("JSON inválido ou incompatível com o esquema 1.") from error
+        raise Invalid("JSON inválido ou incompatível com o esquema do preset.") from error

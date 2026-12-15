@@ -16,6 +16,7 @@ SECRET = re.compile(r"-----BEGIN|(?:gh[pousr]_|github_pat_|glpat-|sk-(?:live-|pr
                     r"ssh-(?:rsa|ed25519)\s+|(?:passw(?:or)?d|senha|token|secret|cookie)"
                     r"\s*[:=]|[^\s@]+@[^\s@]+\.[^\s@]+", re.I)
 NAME = r"[a-z0-9][a-z0-9@._+-]{0,159}"
+PROFILE = r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
 VERSION = r"[A-Za-z0-9][A-Za-z0-9.+_:~-]{0,127}"
 THEME = r"[\w][\w .+-]{0,127}"
 FONT = r"[\w][\w .+-]{0,95}(?:,[\w .+-]{0,64}){9,24}"
@@ -27,6 +28,16 @@ def text(value, pattern):
     if (not isinstance(value, str) or len(value) > 512 or SECRET.search(value)
             or not re.fullmatch(pattern, value) or not value.isprintable()):
         raise Invalid("Campo suspeito ou formato não suportado.")
+    return value
+
+
+def relative_json_path(value):
+    if (not isinstance(value, str) or not value or len(value) > 256 or SECRET.search(value)
+            or not value.isprintable() or value.startswith("/") or "\\" in value or not value.endswith(".json")):
+        raise Invalid("Caminho relativo de preset inválido.")
+    parts = value.split("/")
+    if any(part in ("", ".", "..") or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", part) for part in parts):
+        raise Invalid("Caminho relativo de preset inválido.")
     return value
 
 
