@@ -1,6 +1,6 @@
 # Requisitos — Configurador de Linux
 
-Status: levantamento inicial validado por respostas do usuário. A [primeira versão](docs/validation/ETAPA_3.md) inclui captura, aplicação e recuperação de preferências e instalação de programas, dentro da cobertura documentada.
+Status: levantamento inicial validado por respostas do usuário. A [primeira versão](docs/validation/ETAPA_3.md) inclui captura, aplicação e recuperação de preferências e instalação de programas; a [etapa 4](docs/validation/ETAPA_4.md) acrescenta perfis v2 com herança, recaptura revisável, histórico Git local e interface de terminal dentro da cobertura documentada. Uso offline e outras distribuições seguem pendentes.
 
 Este documento consolida 21 perguntas iniciais e 6 perguntas complementares respondidas interativamente no terminal. Distingue decisões confirmadas, limites técnicos e pontos ainda pendentes. Não define linguagem, framework ou arquitetura definitiva.
 

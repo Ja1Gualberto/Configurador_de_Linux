@@ -13,17 +13,19 @@ O pacote `configurador_linux` contém captura, aplicação e instalação de pro
 | `kde_apply.py`, `qt_state.py` | Escrita restrita e verificação em novo cliente Qt |
 | `local_state.py` | Backups, trava e substituição de arquivos locais |
 | `security.py`, `images.py` | Campos públicos, leitura limitada, caminhos e normalização de imagens |
-| `presets.py`, `storage.py` | Esquema v1, integridade, leitura e exportação exclusiva |
-| `gui.py`, `gui_packages.py`, `__main__.py` | Fluxos Qt Widgets e ponto de entrada |
+| `presets.py`, `profiles.py`, `storage.py` | Esquemas v1/v2, composição de perfis, integridade, leitura e atualização exclusiva |
+| `comparison.py`, `git_history.py` | Comparação estruturada, recaptura revisável e histórico/commit explícito no Git local |
+| `gui.py`, `gui_packages.py`, `cli.py`, `__main__.py` | Fluxos Qt Widgets, interface de terminal e ponto de entrada |
 
 Na raiz, com Python 3.11+ e PySide6 `>=6.6,<7` já disponíveis:
 
 ```bash
 PYTHONPATH=src python -m configurador_linux
+PYTHONPATH=src python -m configurador_linux --help
 python -m unittest discover -s tests -v
 ```
 
-O `pyproject.toml` usa setuptools (68+) e declara o lançador `configurador-linux`.
+O `pyproject.toml` usa setuptools (68+) e declara os lançadores `configurador-linux` (GUI) e `configurador-linux-cli` (terminal).
 Para gerar um wheel local com setuptools e wheel já disponíveis:
 
 ```bash
