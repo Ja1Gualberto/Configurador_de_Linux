@@ -59,6 +59,15 @@ def profile_slug(name):
     return slug or None
 
 
+def free_path(path):
+    """O próprio caminho ou, se já houver arquivo, o nome seguido de 1, 2, 3…"""
+    candidate, number = path, 0
+    while os.path.lexists(candidate):
+        number += 1
+        candidate = path.with_name(f"{path.stem}{number}{path.suffix}")
+    return candidate
+
+
 def readonly():
     widget = QPlainTextEdit()
     widget.setReadOnly(True)
@@ -117,20 +126,12 @@ class Window(QMainWindow):
         review.addWidget(self.preview)
         self.thumbnail = QLabel()
         review.addWidget(self.thumbnail)
-        profile_row = QHBoxLayout()
-        review.addLayout(profile_row)
         self.profile_name = QLineEdit()
         self.profile_name.setPlaceholderText("Ex.: WorkLab")
-        self.base_path = QLineEdit()
-        self.base_path.setPlaceholderText("Deixe em branco, a menos que seja uma variação de outro (ex.: base.json)")
-        for title, field in (("Nome do preset (vira o nome do arquivo)", self.profile_name),
-                             ("Preset base (opcional, avançado)", self.base_path)):
-            column = QVBoxLayout()
-            label = QLabel(title)
-            label.setBuddy(field)
-            column.addWidget(label)
-            column.addWidget(field)
-            profile_row.addLayout(column)
+        name_label = QLabel("Nome do preset (vira o nome do arquivo)")
+        name_label.setBuddy(self.profile_name)
+        review.addWidget(name_label)
+        review.addWidget(self.profile_name)
         self.review_banner = Banner()
         review.addWidget(self.review_banner)
         self.consent = QCheckBox("Revisei os valores, as diferenças, os programas e os recursos selecionados.")
@@ -325,10 +326,8 @@ class Window(QMainWindow):
         self.selection_mode.setText(f"Modo: atualização de {path.name}")
         if doc["schema_version"] == 2:
             self.profile_name.setText(doc["profile"])
-            self.base_path.setText(doc["base"] or "")
         else:
             self.profile_name.clear()
-            self.base_path.clear()
         for item in self.items():
             group, key = item.data(0, ROLE)
             checked = (key in selection.preferences) if group != "package" else (key in selection.packages)
@@ -656,18 +655,16 @@ class Window(QMainWindow):
     def filter_items(self, query):
         self.tree.filter(query)
 
-    def compose(self):
-        """Montar o preset da seleção revisada com o nome e a base digitados agora."""
-        profile = profile_slug(self.profile_name.text().strip())
-        base = self.base_path.text().strip() or None
-        if base and not profile:
-            raise Invalid("Informe o nome do preset para usar um preset base.")
+    def compose(self, name=None):
+        """Montar o preset da seleção revisada; sem `name`, vale o nome digitado agora."""
+        profile = profile_slug(self.profile_name.text().strip() if name is None else name)
         if self.update_target is not None:
+            # A recaptura mantém a base que o preset já tinha.
             _, _, previous = self.update_target
-            preset, diff = comparison.recapture(self.inventory, self.selection, previous, profile=profile, base=base)
+            preset, diff = comparison.recapture(self.inventory, self.selection, previous, profile=profile)
             return preset, comparison.format_diff(diff, title="Diferenças em relação ao preset anterior") + "\n\n"
         if profile is not None:
-            return services.review_profile(self.inventory, self.selection, profile=profile, base=base), ""
+            return services.review_profile(self.inventory, self.selection, profile=profile), ""
         return services.review(self.inventory, self.selection), ""
 
     def review(self):
@@ -739,14 +736,21 @@ class Window(QMainWindow):
         if not name:
             self.save_failed("Exportação cancelada.")
             return
-        path = Path(name if name.endswith(".json") else name + ".json")
+        chosen = Path(name if name.endswith(".json") else name + ".json")
+        path = free_path(chosen)
+        if path != chosen and self.profile_name.text().strip():
+            try:
+                preset, _ = self.compose(path.stem)  # o nome interno acompanha o número
+            except Invalid as error:
+                self.save_failed(str(error))
+                return
         base = preset.get("base")
         if base and not (path.parent / base).is_file():
-            self.save_failed(f"O preset base “{base}” não existe na pasta escolhida. "
-                             "Deixe o campo em branco se não usa um preset base.")
+            self.save_failed(f"Este preset depende de “{base}”: salve na mesma pasta que ele.")
             return
         self.preset = preset
-        self.start_task("Exportando…", lambda _: self.finish_saving(f"Preset salvo em {path}"),
+        note = f" (já existia {chosen.name})" if path != chosen else ""
+        self.start_task("Exportando…", lambda _: self.finish_saving(f"Preset salvo em {path}{note}"),
                         storage.export, path, preset, on_error=self.save_failed)
 
     def save_failed(self, reason):
@@ -757,7 +761,6 @@ class Window(QMainWindow):
     def finish_saving(self, message):
         self.consent.setChecked(False)
         self.profile_name.clear()
-        self.base_path.clear()
         self.pages.setCurrentIndex(0)
         self.home_banner.announce(message)
         self.statusBar().showMessage(message)
