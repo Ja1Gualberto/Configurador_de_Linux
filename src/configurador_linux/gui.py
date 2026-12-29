@@ -7,7 +7,7 @@ import os
 import json
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from . import application, comparison, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .gui_packages import PackageWorkflow
-from .home import LoadingScreen, build_home, fill_cards, page_header
+from .home import LoadingScreen, build_home, fade_over, fill_cards, page_header
 from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
@@ -55,6 +55,7 @@ def readonly():
 CHECKED = Qt.CheckState.Checked
 UNCHECKED = Qt.CheckState.Unchecked
 ROLE = Qt.ItemDataRole.UserRole
+READY_HOLD_MS = 1200  # tempo com a mensagem de diagnóstico pronto
 ORIGINS = {"external": "Externo; origem não confirmada", "unknown": "Desconhecida"}
 
 
@@ -478,11 +479,26 @@ class Window(QMainWindow):
         self.task.start()
 
     def task_finished(self):
-        if self.pages.currentWidget() is self.loading:
-            self.pages.setCurrentIndex(self.page_before_loading)
         self.pages.setEnabled(True)
         self.task.deleteLater()
         self.task = None
+        if self.pages.currentWidget() is not self.loading:
+            self.focus_home()
+        elif self.inventory is None:  # falhou: voltar já, com o erro no rodapé
+            self.pages.setCurrentIndex(self.page_before_loading)
+        else:
+            self.loading.finish()
+            QTimer.singleShot(READY_HOLD_MS, self, self.leave_loading)
+
+    def leave_loading(self):
+        if self.pages.currentWidget() is not self.loading or self.task is not None:
+            return
+        snapshot = self.loading.grab()
+        self.pages.setCurrentIndex(self.page_before_loading)
+        fade_over(self.pages, snapshot)
+        self.focus_home()
+
+    def focus_home(self):
         if self.pages.currentIndex() == 0:
             self.select.setFocus()  # foco inicial na ação principal, não no botão do menu
 

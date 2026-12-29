@@ -6,6 +6,7 @@ from hashlib import sha256
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 
 from PySide6.QtCore import QBuffer, QIODevice
@@ -330,6 +331,13 @@ class LoadingTests(unittest.TestCase):
                 release.set()
                 while window.task:
                     app.processEvents()
+                # A mensagem de pronto permanece antes de dar lugar à tela inicial.
+                self.assertIs(window.pages.currentWidget(), window.loading)
+                self.assertEqual(window.loading.title.text(), "Diagnóstico pronto")
+                deadline = time.monotonic() + 10
+                while window.pages.currentIndex() != 0 and time.monotonic() < deadline:
+                    app.processEvents()
+                    time.sleep(0.01)
                 self.assertEqual(window.pages.currentIndex(), 0)
             finally:
                 release.set()

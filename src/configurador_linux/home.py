@@ -3,8 +3,8 @@
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QVariantAnimation
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QVBoxLayout,
-    QWidget,
+    QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
+    QStyle, QVBoxLayout, QWidget,
 )
 
 # Somente cores da paleta, para acompanhar os temas claro e escuro do sistema.
@@ -166,7 +166,8 @@ class LoadingScreen(QWidget):
         outer.addWidget(column, 0, Qt.AlignmentFlag.AlignCenter)
         layout = QVBoxLayout(column)
         layout.setSpacing(6)
-        layout.addWidget(_label("Analisando este computador", "title"))
+        self.title = _label("", "title")
+        layout.addWidget(self.title)
         layout.addWidget(_label("Somente leitura: nada está sendo alterado.", wrap=True))
         layout.addSpacing(10)
         self.bar = QProgressBar()
@@ -186,6 +187,7 @@ class LoadingScreen(QWidget):
     def start(self):
         self.animation.stop()
         self.bar.setValue(0)
+        self.title.setText("Analisando este computador")
         self.current.setText("Iniciando…")
         for row, name in zip(self.rows, self.steps):
             row.setText(f"○  {name}")
@@ -203,6 +205,38 @@ class LoadingScreen(QWidget):
         self.animation.setStartValue(self.bar.value())
         self.animation.setEndValue(step * 100 + 50)
         self.animation.start()
+
+
+    def finish(self):
+        """Completar a barra e anunciar o resultado antes de sair da tela."""
+        for row, name in zip(self.rows, self.steps):
+            row.setText(f"✓  {name}")
+            row.setEnabled(True)
+        self.title.setText("Diagnóstico pronto")
+        self.current.setText("Tudo lido. Abrindo o configurador…")
+        self.animation.stop()
+        self.animation.setStartValue(self.bar.value())
+        self.animation.setEndValue(self.bar.maximum())
+        self.animation.start()
+
+
+def fade_over(container, snapshot, duration=400):
+    """Dissolver a imagem da tela anterior sobre a atual."""
+    veil = QLabel(container)
+    veil.setPixmap(snapshot)
+    veil.setGeometry(container.rect())
+    veil.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+    effect = QGraphicsOpacityEffect(veil)
+    veil.setGraphicsEffect(effect)
+    animation = QPropertyAnimation(effect, b"opacity", veil)
+    animation.setDuration(duration)
+    animation.setStartValue(1.0)
+    animation.setEndValue(0.0)
+    animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+    animation.finished.connect(veil.deleteLater)
+    veil.show()
+    veil.raise_()
+    animation.start()
 
 
 def build_home(window, report):
