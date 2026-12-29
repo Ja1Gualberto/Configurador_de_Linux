@@ -286,3 +286,20 @@ class GuiTests(unittest.TestCase):
                 self.assertFalse(window.asset_preview.pixmap().isNull())
             finally:
                 window.close()
+
+
+class SidebarTests(unittest.TestCase):
+    def test_menu_collapses_to_icons_and_expands_again(self):
+        from PySide6.QtWidgets import QApplication
+        from configurador_linux.home import COLLAPSED, EXPANDED, Sidebar
+
+        app = QApplication.instance() or QApplication([])
+        sidebar = Sidebar()
+        button = sidebar.entry("Histórico Git…", "view-history",
+                               sidebar.style().StandardPixmap.SP_BrowserReload, lambda: None, "Ver versões")
+        for width, text in ((COLLAPSED, ""), (EXPANDED, "Histórico Git…")):
+            sidebar.toggle.click()
+            while sidebar.animation.state() == sidebar.animation.State.Running:
+                app.processEvents()
+            self.assertEqual((sidebar.width(), button.text()), (width, text))
+            self.assertFalse(button.icon().isNull())

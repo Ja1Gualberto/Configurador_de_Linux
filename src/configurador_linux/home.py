@@ -1,8 +1,10 @@
-"""Tela inicial: menu lateral, resumo na metade superior e diagnóstico na inferior."""
+"""Tela inicial: menu lateral recolhível, resumo no topo e diagnóstico no restante."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEasingCurve, Qt, QVariantAnimation
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget,
+)
 
 # Somente cores da paleta, para acompanhar os temas claro e escuro do sistema.
 STYLE = """
@@ -14,12 +16,14 @@ STYLE = """
 #sidebar QPushButton:focus { border: 1px solid palette(highlight); }
 #sidebar QPushButton#primary { background: palette(highlight); color: palette(highlighted-text); font-weight: bold; }
 #sidebar QPushButton:disabled { color: palette(mid); background: transparent; }
-#appName { font-size: 17px; font-weight: bold; }
+#appName { font-size: 16px; font-weight: bold; }
 #section { font-size: 11px; font-weight: bold; padding: 10px 10px 2px 10px; }
 #title { font-size: 22px; font-weight: bold; }
 #card { background: palette(base); border: 1px solid palette(mid); border-radius: 8px; }
 #cardValue { font-size: 18px; font-weight: bold; }
 """
+
+EXPANDED, COLLAPSED = 250, 56
 
 CARDS = (("system", "Sistema"), ("desktop", "Plasma"), ("preferences", "Preferências"), ("packages", "Pacotes"))
 
@@ -31,6 +35,84 @@ def _label(text, name="", wrap=False):
     return label
 
 
+class Sidebar(QFrame):
+    """Menu que encolhe até restarem os ícones, sem mudar a posição vertical deles."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("sidebar")
+        self.setFixedWidth(EXPANDED)
+        self.collapsed = False
+        self.texts = []  # (widget, texto exibido quando expandido)
+        self.animation = QVariantAnimation(self)
+        self.animation.setDuration(220)
+        self.animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.animation.valueChanged.connect(self.setFixedWidth)
+        self.animation.finished.connect(self._finished)
+        self.menu = QVBoxLayout(self)
+        self.menu.setContentsMargins(10, 12, 10, 12)
+        self.menu.setSpacing(2)
+
+        header = QHBoxLayout()
+        self.menu.addLayout(header)
+        self.toggle = self._button("application-menu", QStyle.StandardPixmap.SP_TitleBarUnshadeButton)
+        self.toggle.setFixedWidth(COLLAPSED - 20)
+        self.toggle.clicked.connect(self.flip)
+        header.addWidget(self.toggle)
+        header.addWidget(self._text(_label("Configurador de Linux", "appName")), 1)
+        self._describe()
+
+    def _button(self, icon, fallback, name=""):
+        button = QPushButton()
+        button.setIcon(QIcon.fromTheme(icon, self.style().standardIcon(fallback)))
+        button.setObjectName(name)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setMinimumWidth(1)  # o texto pode ser cortado durante a transição
+        return button
+
+    def _text(self, widget):
+        self.texts.append((widget, widget.text()))
+        if isinstance(widget, QLabel):
+            widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        return widget
+
+    def section(self, text):
+        label = self._text(_label(text, "section"))
+        self.menu.addWidget(label)
+        label.ensurePolished()
+        label.setFixedHeight(label.sizeHint().height())
+
+    def entry(self, text, icon, fallback, slot, tip, name=""):
+        button = self._button(icon, fallback, name)
+        button.setText(text)
+        button.setAccessibleName(text)
+        button.setToolTip(f"{text.rstrip(' →…')}: {tip[0].lower()}{tip[1:]}")
+        button.clicked.connect(slot)
+        self.menu.addWidget(self._text(button))
+        return button
+
+    def _describe(self):
+        text = "Expandir menu" if self.collapsed else "Recolher menu"
+        self.toggle.setToolTip(text)
+        self.toggle.setAccessibleName(text)
+
+    def flip(self):
+        self.collapsed = not self.collapsed
+        self._describe()
+        if not self.collapsed:
+            for widget, text in self.texts:
+                widget.setText(text)
+        self.animation.stop()
+        self.animation.setStartValue(self.width())
+        self.animation.setEndValue(COLLAPSED if self.collapsed else EXPANDED)
+        self.animation.start()
+
+    def _finished(self):
+        if self.collapsed:
+            for widget, _ in self.texts:
+                widget.setText("")
+
+
 def build_home(window, report):
     """Montar a tela inicial e guardar em `window` os botões usados pelo restante da interface."""
     page = QWidget()
@@ -39,54 +121,38 @@ def build_home(window, report):
     root.setContentsMargins(0, 0, 0, 0)
     root.setSpacing(0)
 
-    sidebar = QFrame()
-    sidebar.setObjectName("sidebar")
-    sidebar.setFixedWidth(250)
-    menu = QVBoxLayout(sidebar)
-    menu.setContentsMargins(10, 16, 10, 12)
-    menu.setSpacing(2)
-    menu.addWidget(_label("Configurador de Linux", "appName"))
+    sidebar = window.sidebar = Sidebar()
     root.addWidget(sidebar)
-
-    def section(text):
-        menu.addWidget(_label(text, "section"))
-
-    def entry(text, icon, slot, tip, name=""):
-        button = QPushButton(QIcon.fromTheme(icon), text)
-        button.setObjectName(name)
-        button.setToolTip(tip)
-        button.setCursor(Qt.CursorShape.PointingHandCursor)
-        button.clicked.connect(slot)
-        menu.addWidget(button)
-        return button
+    pixmap = QStyle.StandardPixmap
+    section, entry = sidebar.section, sidebar.entry
 
     section("SALVAR")
-    window.select = entry("Selecionar itens →", "document-save", window.start_new_capture,
-                          "Escolher o que entra em um preset novo", "primary")
-    window.recapture_btn = entry("Atualizar preset existente…", "document-edit", window.open_recapture,
-                                 "Comparar um preset salvo com o sistema atual")
+    window.select = entry("Selecionar itens →", "document-save", pixmap.SP_DialogSaveButton,
+                          window.start_new_capture, "Escolher o que entra em um preset novo", "primary")
+    window.recapture_btn = entry("Atualizar preset existente…", "document-edit", pixmap.SP_FileDialogDetailedView,
+                                 window.open_recapture, "Comparar um preset salvo com o sistema atual")
     section("APLICAR")
-    entry("Importar para aplicar…", "document-open", window.open_preset,
+    entry("Importar para aplicar…", "document-open", pixmap.SP_DialogOpenButton, window.open_preset,
           "Abrir um preset, conferir a prévia e aplicar")
-    entry("Recuperar backup…", "edit-undo", window.open_backups, "Desfazer uma aplicação anterior")
+    entry("Recuperar backup…", "edit-undo", pixmap.SP_ArrowBack, window.open_backups,
+          "Desfazer uma aplicação anterior")
     section("FERRAMENTAS")
-    window.reference_btn = entry("Comparar com referência…", "kompare", window.open_reference,
-                                 "Marcar o que difere de um preset usado como base")
-    window.history_btn = entry("Histórico Git…", "view-history", window.open_history,
+    window.reference_btn = entry("Comparar com referência…", "kompare", pixmap.SP_FileDialogContentsView,
+                                 window.open_reference, "Marcar o que difere de um preset usado como base")
+    window.history_btn = entry("Histórico Git…", "view-history", pixmap.SP_BrowserReload, window.open_history,
                                "Ver e registrar versões de um preset")
-    menu.addStretch(1)
-    window.refresh = entry("Atualizar diagnóstico", "view-refresh", window.scan, "Ler o sistema novamente")
+    sidebar.menu.addStretch(1)
+    window.refresh = entry("Atualizar diagnóstico", "view-refresh", pixmap.SP_BrowserReload, window.scan,
+                           "Ler o sistema novamente")
 
     content = QVBoxLayout()
     content.setContentsMargins(20, 18, 20, 14)
     content.setSpacing(12)
     root.addLayout(content, 1)
 
-    top = QVBoxLayout()
-    top.setSpacing(12)
-    top.addWidget(_label("Visão geral", "title"))
-    top.addWidget(_label("Salve as configurações deste computador em um preset ou aplique um preset existente. "
-                         "Nada é alterado sem a sua autorização.", wrap=True))
+    content.addWidget(_label("Visão geral", "title"))
+    content.addWidget(_label("Salve as configurações deste computador em um preset ou aplique um preset existente. "
+                             "Nada é alterado sem a sua autorização.", wrap=True))
     grid = QGridLayout()
     grid.setSpacing(10)
     window.cards = {}
@@ -102,22 +168,11 @@ def build_home(window, report):
         grid.addWidget(card, position // 2, position % 2)
     grid.setColumnStretch(0, 1)
     grid.setColumnStretch(1, 1)
-    top.addLayout(grid)
-    top.addStretch(1)
+    content.addLayout(grid)
 
-    bottom = QVBoxLayout()
-    bottom.addWidget(_label("Diagnóstico do ambiente", "section"))
-    bottom.addWidget(report, 1)
-
-    # Metades iguais: o diagnóstico começa no meio da janela.
-    for half in (top, bottom):
-        holder = QWidget()
-        half.setContentsMargins(0, 0, 0, 0)
-        holder.setLayout(half)
-        policy = holder.sizePolicy()
-        policy.setVerticalPolicy(policy.Policy.Ignored)
-        holder.setSizePolicy(policy)
-        content.addWidget(holder, 1)
+    # O diagnóstico ocupa toda a altura que sobra abaixo do resumo.
+    content.addWidget(_label("Diagnóstico do ambiente", "section"))
+    content.addWidget(report, 1)
     return page
 
 

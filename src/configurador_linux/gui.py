@@ -469,6 +469,8 @@ class Window(QMainWindow):
         self.pages.setEnabled(True)
         self.task.deleteLater()
         self.task = None
+        if self.pages.currentIndex() == 0:
+            self.select.setFocus()  # foco inicial na ação principal, não no botão do menu
 
     def closeEvent(self, event):
         if self.task is not None:
