@@ -226,6 +226,16 @@ class GuiStage4Tests(unittest.TestCase):
                 window.compare_history()
                 self._wait(window)
                 self.assertIn("Nenhuma diferença", window.history_diff.toPlainText())
+
+                # Commit pela GUI: a janela permanece utilizável e recarrega o histórico.
+                storage.update(var_path, var_path.read_bytes(),
+                               {**var, "modules": {"kde": {"colors": "BreezeLight"}}})
+                window.commit_message.setText("feat(presets): ajusta perfil noite")
+                window.git_commit_consent.setChecked(True)
+                window.git_commit_btn.click()
+                self._wait(window)
+                self.assertEqual(window.history_rev_a.count(), 2)
+                self.assertIn("Revisão registrada", window.statusBar().currentMessage())
             finally:
                 window.close()
                 app.processEvents()

@@ -337,14 +337,18 @@ class Window(QMainWindow):
         if not msg:
             return
         self.start_task("Registrando revisão local no Git…", self.history_committed,
-                        git_history.commit_preset, self.history_path, msg)
+                        self._commit_and_reload, self.history_path, msg)
 
-    def history_committed(self, commit_hash):
-        self.git_commit_consent.setChecked(False)
-        self.commit_message.clear()
+    @staticmethod
+    def _commit_and_reload(path, message):
+        # Uma única tarefa: iniciar outra no retorno destruiria a thread em execução.
+        commit = git_history.commit_preset(path, message)
+        return commit, (path, git_history.history(path))
+
+    def history_committed(self, result):
+        commit_hash, loaded = result
+        self.show_history(loaded)
         self.statusBar().showMessage(f"Revisão registrada localmente: {commit_hash[:12]}")
-        self.start_task("Atualizando histórico Git…", self.show_history,
-                        lambda p: (p, git_history.history(p)), self.history_path)
 
     @staticmethod
     def checked(tree):
