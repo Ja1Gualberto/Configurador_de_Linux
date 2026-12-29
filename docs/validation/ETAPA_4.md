@@ -37,7 +37,39 @@ A etapa 4 amplia o núcleo compartilhado entre GUI e terminal, preservando a lei
 - `python -m unittest discover -s tests -v`: **69 testes isolados aprovados** (58 anteriores + 11 novos cobrindo perfis `v1`/`v2`, herança, ciclos, atualização segura, comparação, recaptura, histórico Git, CLI e fluxos da GUI em `offscreen`).
 - `PYTHONPATH=src python -m configurador_linux --help` e `PYTHONPATH=src python -m configurador_linux.cli --help`: validados com todos os subcomandos listados.
 
+## Aceitação em VMs — 29/12/2026
+
+Executada em Arch Linux e CachyOS x86_64 com Plasma 6.8.3/Wayland, sobre o
+código commitado da etapa 4 (`8de1574`) com a correção abaixo, sem os módulos
+da etapa 5. Aprovado nas duas distribuições:
+
+- captura real de base e variação, composição, recusa de ciclo e de link simbólico;
+- prévia sem escrita, aplicação, reaplicação sem gravação, conflito e
+  restauração byte a byte de `kdeglobals` pelo terminal;
+- recaptura revisável, atualização, histórico e comparação em Git real, e
+  recusa de commit com outro arquivo em stage;
+- GUI com preset composto, prévia com os mesmos estados do terminal, aplicação,
+  recaptura, histórico e commit local;
+- instalação de `sl` pelo terminal (`extra` no Arch, `cachyos-extra-v3` no
+  CachyOS), recusada sem `--allow-official` e autorizada no agente KDE. Foi
+  usado o auxiliar administrativo do pacote 1.0.0 já instalado nos convidados.
+
+**Defeito encontrado e corrigido:** o commit pela tela de histórico encerrava o
+aplicativo (`QThread: Destroyed while thread is still running`), porque o retorno
+da tarefa iniciava outra antes de a primeira terminar.
+
+Não exercitados: papel de parede em preset v2, AUR pelo terminal e reconstrução
+do pacote nativo com o código da etapa 4.
+
+Para repetir, somente em convidado descartável com snapshot, a partir da raiz e
+com um diretório que ainda não exista:
+
+```bash
+PYTHONPATH=src python experiments/presets/acceptance.py /caminho/novo
+```
+
 ## Limitações conhecidas
 
-- Os testes executados no host usam inventário, destino (`FakeDestination`), repositórios Git temporários e plataforma Qt `offscreen`; ainda não substituem a execução em sessão real KDE Plasma Wayland nas VMs Arch Linux e CachyOS.
+- Os testes isolados executados no host usam inventário, destino (`FakeDestination`), repositórios Git temporários e plataforma Qt `offscreen`; não substituem a aceitação em sessão real descrita acima.
+- Sem identidade Git configurada, o commit é recusado com uma mensagem genérica, que não indica a causa.
 - Uso offline (etapa 6), ampliação de cobertura KDE/aplicativos (etapa 5) e outras distribuições (etapa 7) permanecem pendentes.

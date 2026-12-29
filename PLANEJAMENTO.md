@@ -5,7 +5,7 @@
 - Requisitos de produto: [REQUISITOS.md](REQUISITOS.md).
 - Orientações de contribuição e commits: [AGENTS.md](AGENTS.md).
 - Detalhamento das etapas e critérios de conclusão: [PLANO_DE_IMPLEMENTACAO.md](PLANO_DE_IMPLEMENTACAO.md).
-- Status: primeira versão implementada nas etapas 0 a 3, e etapa 4 (perfis v2, recaptura com diferenças, histórico Git local e terminal) implementada com testes isolados. Ver a [matriz de viabilidade](docs/validation/ETAPA_0.md), a [validação da captura gráfica](docs/validation/ETAPA_1.md), a [validação de aplicação e recuperação](docs/validation/ETAPA_2.md), a [integração de programas](docs/validation/ETAPA_3.md) e a [documentação da etapa 4](docs/validation/ETAPA_4.md).
+- Status: primeira versão implementada nas etapas 0 a 3, e etapa 4 (perfis v2, recaptura com diferenças, histórico Git local e terminal) implementada e aceita em VMs Arch e CachyOS com KDE. Ver a [matriz de viabilidade](docs/validation/ETAPA_0.md), a [validação da captura gráfica](docs/validation/ETAPA_1.md), a [validação de aplicação e recuperação](docs/validation/ETAPA_2.md), a [integração de programas](docs/validation/ETAPA_3.md) e a [documentação da etapa 4](docs/validation/ETAPA_4.md).
 - Python 3 e PySide6/Qt Widgets foram validados para iniciar a GUI. Os detalhes de arquitetura abaixo descrevem o produto planejado.
 
 ## 2. Objetivo e decisões confirmadas
