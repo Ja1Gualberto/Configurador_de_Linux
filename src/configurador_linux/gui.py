@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from . import application, comparison, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .gui_packages import PackageWorkflow
+from .home import build_home, fill_cards
 from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
@@ -66,22 +67,12 @@ class Window(QMainWindow):
         self.history_path = None
         self.package_requirements = ()
         self.setWindowTitle("Configurador de Linux")
-        self.resize(900, 620)
+        self.resize(1000, 660)
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
 
-        diagnosis = self.page("1. Diagnóstico do ambiente")
         self.report = readonly()
-        diagnosis.addWidget(self.report)
-        self.refresh = self.button(diagnosis, "Atualizar diagnóstico", self.scan)
-        self.select = self.button(diagnosis, "Selecionar itens →", self.start_new_capture)
-        actions = QHBoxLayout()
-        diagnosis.addLayout(actions)
-        self.button(actions, "Importar para aplicar…", self.open_preset)
-        self.recapture_btn = self.button(actions, "Atualizar preset existente…", self.open_recapture)
-        self.reference_btn = self.button(actions, "Comparar com referência…", self.open_reference)
-        self.history_btn = self.button(actions, "Histórico Git…", self.open_history)
-        self.button(actions, "Recuperar backup…", self.open_backups)
+        self.pages.addWidget(build_home(self, self.report))
 
         selection = self.page("2. Selecione as preferências e os programas")
         self.selection_mode = QLabel("Modo: nova captura")
@@ -490,6 +481,7 @@ class Window(QMainWindow):
         app = QApplication.instance()
         self.select.setEnabled(False)
         self.report.clear()
+        fill_cards(self)
         self.tree.clear()
         self.inventory = self.preset = self.update_target = None
         self.selection_mode.setText("Modo: nova captura")
@@ -517,6 +509,7 @@ class Window(QMainWindow):
         if result is self.inventory:
             marked = {item.data(0, ROLE): (item.checkState(0), item.checkState(3)) for item in self.items()}
         self.inventory = result
+        fill_cards(self, result)
         self.tree.clear()
         env = result.environment
         tools = ", ".join(f"{tool}: {'sim' if available else 'ausente'}"
