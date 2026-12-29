@@ -383,3 +383,33 @@ class GalleryTests(unittest.TestCase):
                 self.assertEqual(window.pages.currentIndex(), window.apply_index)
             finally:
                 window.close()
+
+
+class SelectionTests(unittest.TestCase):
+    def test_sections_and_select_all_respect_the_filter(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication, QTreeWidgetItem
+        from configurador_linux.selection import SelectionTree
+
+        QApplication.instance() or QApplication([])
+        checked, unchecked = Qt.CheckState.Checked, Qt.CheckState.Unchecked
+        tree = SelectionTree()
+        for title, count in (("Grande", 5), ("Pequena", 2)):
+            for index in range(count):
+                item = QTreeWidgetItem([f"{title} {index}"])
+                item.setCheckState(0, unchecked)
+                tree.add(title, item)
+        tree.refresh()
+        big, small = tree.sections["Grande"], tree.sections["Pequena"]
+        self.assertIsNotNone(big.data(0, Qt.ItemDataRole.CheckStateRole))
+        self.assertIsNone(small.data(0, Qt.ItemDataRole.CheckStateRole))
+        big.setCheckState(0, checked)
+        self.assertEqual([i.checkState(0) for i in tree.entries()], [checked] * 5 + [unchecked] * 2)
+        self.assertEqual(tree.master.checkState(), Qt.CheckState.PartiallyChecked)
+        tree.master.click()
+        self.assertEqual({i.checkState(0) for i in tree.entries()}, {checked})
+        tree.master.click()
+        self.assertEqual({i.checkState(0) for i in tree.entries()}, {unchecked})
+        tree.filter("pequena")
+        tree.master.click()
+        self.assertEqual([i.checkState(0) for i in tree.entries()], [unchecked] * 5 + [checked] * 2)

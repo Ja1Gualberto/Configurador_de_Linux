@@ -22,6 +22,7 @@ from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
 from .security import Invalid
+from .selection import SECTIONS, SelectionTree
 
 
 class Task(QThread):
@@ -92,8 +93,9 @@ class Window(QMainWindow):
         self.filter.setPlaceholderText("Filtrar por nome (a seleção é preservada)")
         self.filter.textChanged.connect(self.filter_items)
         selection.addWidget(self.filter)
-        self.tree = QTreeWidget()
+        self.tree = SelectionTree()
         self.tree.setHeaderLabels(["Incluir / item", "Valor ou versão", "Origem", "Confirmo que veio do AUR"])
+        selection.addWidget(self.tree.master)
         selection.addWidget(self.tree)
 
         review = self.page("3. Revise o conteúdo que será exportado")
@@ -595,17 +597,20 @@ class Window(QMainWindow):
             )
             self.add_item(mod, key, ALL_LABELS.get(key, key), display_value(key, value),
                           MODULE_SPECS[mod].title + suffix)
-        for name, package in sorted(result.packages.items()):
+        for name, package in sorted(result.packages.items(),
+                                    key=lambda entry: (entry[1].repository is None, entry[1].repository or "", entry[0])):
             item = self.add_item("package", name, name, package.version,
                                  package.repository or ORIGINS[package.origin])
             if package.origin == "external":
                 item.setCheckState(3, UNCHECKED)
+        blocked = self.tree.blockSignals(True)
         for item in self.items():
             state = marked.get(item.data(0, ROLE))
             if state:
                 item.setCheckState(0, state[0])
                 if state[1] == CHECKED:
                     item.setCheckState(3, CHECKED)
+        self.tree.blockSignals(blocked)
         self.tree.resizeColumnToContents(0)
         self.filter_items(self.filter.text())
         self.select.setEnabled(bool(self.tree.topLevelItemCount()) and env.supported)
@@ -615,16 +620,17 @@ class Window(QMainWindow):
         item = QTreeWidgetItem([title, value, origin])
         item.setData(0, ROLE, (group, key))
         item.setCheckState(0, UNCHECKED)
-        self.tree.addTopLevelItem(item)
+        if group == "package":
+            self.tree.add(f"Programas · {origin}", item, collapsed=True)
+        else:
+            self.tree.add(SECTIONS[group], item)
         return item
 
     def items(self):
-        for i in range(self.tree.topLevelItemCount()):
-            yield self.tree.topLevelItem(i)
+        return self.tree.entries()
 
     def filter_items(self, query):
-        for item in self.items():
-            item.setHidden(query.casefold() not in item.text(0).casefold())
+        self.tree.filter(query)
 
     def review(self):
         prefs, progs, aur = set(), set(), set()
