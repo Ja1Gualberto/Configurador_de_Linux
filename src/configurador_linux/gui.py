@@ -1,6 +1,7 @@
 """Interface de captura, aplicação e recuperação."""
 
 import base64
+import inspect
 import sys
 import os
 import json
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (
 from . import application, comparison, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .gui_packages import PackageWorkflow
-from .home import build_home, fill_cards, page_header
+from .home import LoadingScreen, build_home, fill_cards, page_header
 from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
@@ -26,6 +27,7 @@ from .security import Invalid
 class Task(QThread):
     result = Signal(object)
     failed = Signal(str)
+    progress = Signal(int)
 
     def __init__(self, function, *args):
         super().__init__()
@@ -119,6 +121,8 @@ class Window(QMainWindow):
         self.setup_apply()
         self.setup_history()
         self.packages = PackageWorkflow(self)
+        self.loading = LoadingScreen(services.STEPS)
+        self.pages.addWidget(self.loading)
         self.scan()
 
     def setup_apply(self):
@@ -460,16 +464,22 @@ class Window(QMainWindow):
         layout.addWidget(button)
         return button
 
-    def start_task(self, label, callback, function, *args):
+    def start_task(self, label, callback, function, *args, progress=None):
         self.pages.setEnabled(False)
         self.statusBar().showMessage(label)
         self.task = Task(function, *args)
+        if progress is not None:
+            # O trabalho roda em outra thread; o sinal entrega as etapas à interface.
+            self.task.progress.connect(progress)
+            self.task.function = lambda *values, emit=self.task.progress.emit: function(*values, progress=emit)
         self.task.result.connect(callback)
         self.task.failed.connect(self.statusBar().showMessage)
         self.task.finished.connect(self.task_finished)
         self.task.start()
 
     def task_finished(self):
+        if self.pages.currentWidget() is self.loading:
+            self.pages.setCurrentIndex(self.page_before_loading)
         self.pages.setEnabled(True)
         self.task.deleteLater()
         self.task = None
@@ -491,8 +501,15 @@ class Window(QMainWindow):
         self.tree.clear()
         self.inventory = self.preset = self.update_target = None
         self.selection_mode.setText("Modo: nova captura")
+        if self.pages.currentWidget() is not self.loading:
+            self.page_before_loading = self.pages.currentIndex()
+        self.loading.start()
+        self.pages.setCurrentWidget(self.loading)
+        reports = "progress" in inspect.signature(self.discover).parameters
         self.start_task("Consultando ambiente e bases locais…", self.display, self.discover,
-                        QIcon.themeName(), app.font().toString(), len(app.screens()), app.platformName())
+                        QIcon.themeName(), app.font().toString(), len(app.screens()), app.platformName(),
+                        progress=self.loading.advance if reports else None)
+        self.pages.setEnabled(True)  # a tela de carregamento não tem controles e não deve ficar esmaecida
 
     def open_reference(self):
         if self.inventory is None or not self.inventory.environment.supported:

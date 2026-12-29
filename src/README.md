@@ -18,7 +18,7 @@ O pacote `configurador_linux` contém captura, aplicação e instalação de pro
 | `security.py`, `images.py` | Campos públicos, leitura limitada, caminhos e normalização de imagens |
 | `presets.py`, `profiles.py`, `storage.py` | Esquemas v1/v2, composição de perfis, integridade, leitura e atualização exclusiva |
 | `comparison.py`, `git_history.py` | Comparação estruturada, recaptura revisável e histórico/commit explícito no Git local |
-| `gui.py`, `home.py`, `gui_packages.py`, `cli.py`, `__main__.py` | Fluxos Qt Widgets, tela inicial, interface de terminal e ponto de entrada |
+| `gui.py`, `home.py`, `gui_packages.py`, `cli.py`, `__main__.py` | Fluxos Qt Widgets, tela inicial e de carregamento, interface de terminal e ponto de entrada |
 
 Na raiz, com Python 3.11+ e PySide6 `>=6.6,<7` já disponíveis:
 

@@ -1,9 +1,10 @@
 """Tela inicial: menu lateral recolhível, resumo no topo e diagnóstico no restante."""
 
-from PySide6.QtCore import QEasingCurve, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QVariantAnimation
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QStyle, QVBoxLayout, QWidget,
+    QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy, QStyle, QVBoxLayout,
+    QWidget,
 )
 
 # Somente cores da paleta, para acompanhar os temas claro e escuro do sistema.
@@ -142,6 +143,66 @@ def page_header(title, explanation, back, forward):
     note.setAlignment(Qt.AlignmentFlag.AlignCenter)
     layout.addWidget(note)
     return header
+
+
+LOADING_STYLE = """
+#title { font-size: 22px; font-weight: bold; }
+QProgressBar { border: none; border-radius: 5px; background: palette(base); max-height: 10px; min-height: 10px; }
+QProgressBar::chunk { border-radius: 5px; background: palette(highlight); }
+#current { font-weight: bold; }
+"""
+
+
+class LoadingScreen(QWidget):
+    """Barra de progresso e lista das etapas do diagnóstico."""
+
+    def __init__(self, steps):
+        super().__init__()
+        self.setStyleSheet(LOADING_STYLE)
+        self.steps = steps
+        outer = QHBoxLayout(self)
+        column = QWidget()
+        column.setFixedWidth(440)
+        outer.addWidget(column, 0, Qt.AlignmentFlag.AlignCenter)
+        layout = QVBoxLayout(column)
+        layout.setSpacing(6)
+        layout.addWidget(_label("Analisando este computador", "title"))
+        layout.addWidget(_label("Somente leitura: nada está sendo alterado.", wrap=True))
+        layout.addSpacing(10)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, len(steps) * 100)
+        self.bar.setTextVisible(False)
+        layout.addWidget(self.bar)
+        self.current = _label("", "current", wrap=True)
+        layout.addWidget(self.current)
+        layout.addSpacing(10)
+        self.rows = [_label("") for _ in steps]
+        for row in self.rows:
+            layout.addWidget(row)
+        self.animation = QPropertyAnimation(self.bar, b"value", self)
+        self.animation.setDuration(250)
+        self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def start(self):
+        self.animation.stop()
+        self.bar.setValue(0)
+        self.current.setText("Iniciando…")
+        for row, name in zip(self.rows, self.steps):
+            row.setText(f"○  {name}")
+            row.setEnabled(False)
+
+    def advance(self, step):
+        """Marcar as etapas anteriores como concluídas e `step` como em andamento."""
+        for index, (row, name) in enumerate(zip(self.rows, self.steps)):
+            row.setText(f"{'✓' if index < step else '●' if index == step else '○'}  {name}")
+            row.setEnabled(index <= step)
+        self.current.setText(f"Etapa {step + 1} de {len(self.steps)}: {self.steps[step]}…")
+        self.animation.stop()
+        # Etapas concluídas aparecem de imediato; só o avanço da etapa atual é animado.
+        self.bar.setValue(max(self.bar.value(), step * 100))
+        self.animation.setStartValue(self.bar.value())
+        self.animation.setEndValue(step * 100 + 50)
+        self.animation.start()
 
 
 def build_home(window, report):

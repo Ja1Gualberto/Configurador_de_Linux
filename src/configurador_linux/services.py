@@ -10,7 +10,25 @@ from .presets import image_digests, validate
 from .security import Invalid
 
 
-def discover(icons, font, screens, backend, *, reference=None):
+# Etapas anunciadas durante o diagnóstico, na ordem em que acontecem.
+STEPS = (
+    "Sistema e ambiente gráfico",
+    "Cores, ícones, fonte e papel de parede",
+    "Aplicativos, teclado e área de trabalho",
+    "Painéis e widgets",
+    "Regras de janelas",
+    "Monitores",
+    "Áudio",
+    "Telas de bloqueio e login",
+    "Programas instalados",
+    "Comparação e conclusão",
+)
+LIVE_STEPS = {"shell": 3, "windows": 4, "display": 5, "audio": 6, "login": 7}
+
+
+def discover(icons, font, screens, backend, *, reference=None, progress=None):
+    report = progress or (lambda step: None)
+    report(0)
     if os.geteuid() == 0:
         raise Invalid("Abra o configurador como usuário comum.")
     result = Inventory(adapters.environment())
@@ -19,6 +37,7 @@ def discover(icons, font, screens, backend, *, reference=None):
         return result
     # A janela pode já existir quando um preset altera kdeglobals. Um novo
     # cliente Qt lê o valor efetivo em vez de reutilizar caches da janela.
+    report(1)
     try:
         fresh = adapters.qt_state()
         icons, font, screens = fresh["icons"], fresh["font"], fresh["screens"]
@@ -26,17 +45,21 @@ def discover(icons, font, screens, backend, *, reference=None):
         icons, font, screens = "", "", 0
         result.warnings.append("Estado efetivo do Qt indisponível; preferências dependentes foram excluídas.")
     adapters.preferences(result, icons, font, screens)
+    report(2)
     module_adapters.discover_modules(result)
-    discover_live(result)
+    discover_live(result, report)
+    report(8)
     adapters.packages(result)
+    report(9)
     references.compare_inventory(result, baseline=reference)
     return result
 
 
-def discover_live(inventory):
+def discover_live(inventory, report=lambda step: None):
     target = Destination()
     live.discover_live(inventory, live.Context(target.config, target.images, adapters.query,
-                                               warnings=inventory.warnings))
+                                               warnings=inventory.warnings),
+                       lambda item_id: report(LIVE_STEPS[item_id.split(":", 1)[0]]))
 
 
 def _build_payload(inventory, selection):

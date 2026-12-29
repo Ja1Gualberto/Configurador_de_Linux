@@ -303,3 +303,34 @@ class SidebarTests(unittest.TestCase):
                 app.processEvents()
             self.assertEqual((sidebar.width(), button.text()), (width, text))
             self.assertFalse(button.icon().isNull())
+
+
+class LoadingTests(unittest.TestCase):
+    def test_loading_screen_follows_the_diagnosis_and_gives_way_to_home(self):
+        from PySide6.QtWidgets import QApplication
+        from configurador_linux.gui import Window
+
+        app = QApplication.instance() or QApplication([])
+        env = Environment("arch", "x86_64", "KDE", "wayland", "pessoa", "/home/pessoa", {}, "6.8.3")
+        release = __import__("threading").Event()
+
+        def discover(*_, progress=None):
+            progress(5)
+            release.wait(10)
+            return Inventory(env)
+
+        with tempfile.TemporaryDirectory() as folder:
+            window = Window(discover=discover,
+                            destination=Destination(Path(folder), Path(folder) / "d", Path(folder) / "s"))
+            try:
+                while "Monitores" not in window.loading.current.text():
+                    app.processEvents()
+                self.assertIs(window.pages.currentWidget(), window.loading)
+                self.assertTrue(window.loading.rows[4].text().startswith("✓"))
+                release.set()
+                while window.task:
+                    app.processEvents()
+                self.assertEqual(window.pages.currentIndex(), 0)
+            finally:
+                release.set()
+                window.close()

@@ -543,9 +543,10 @@ class Context:
         return ADAPTERS[item_id](self, item_id)
 
 
-def discover_live(inventory, context):
+def discover_live(inventory, context, on_item=lambda item_id: None):
     """Capturar o que os serviços da sessão informam; ausências viram avisos."""
     for item_id in ADAPTERS:
+        on_item(item_id)
         try:
             value = context.adapter(item_id).capture()
         except (Invalid, OSError, ValueError, KeyError, TypeError, configparser.Error, StopIteration) as error:
