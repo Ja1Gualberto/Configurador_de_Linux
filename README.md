@@ -37,6 +37,8 @@ pode gerar a prévia das preferências. Consulte os
 - [Preparar o laboratório QEMU](experiments/vms/README.md).
 - [Matriz, resultados e limites da etapa 0](docs/validation/ETAPA_0.md).
 - [Cobertura, formato e validação da etapa 1](docs/validation/ETAPA_1.md).
+- [Histórico, perfis e terminal (etapa 4)](docs/validation/ETAPA_4.md).
+- [Módulos adicionais e seus limites (etapa 5, em andamento)](docs/validation/ETAPA_5.md).
 - [Desenvolvimento e empacotamento Python](src/README.md).
 - Testes isolados do produto e do laboratório: `python -m unittest discover -s tests -v`.
 

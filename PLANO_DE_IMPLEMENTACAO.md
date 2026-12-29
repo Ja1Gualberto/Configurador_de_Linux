@@ -5,7 +5,7 @@
 - Requisitos: [REQUISITOS.md](REQUISITOS.md).
 - Estratégia técnica: [PLANEJAMENTO.md](PLANEJAMENTO.md).
 - Orientações de contribuição: [AGENTS.md](AGENTS.md).
-- Status: [primeira versão (etapas 0 a 3)](docs/validation/ETAPA_3.md) concluída e [etapa 4 (perfis, histórico Git e terminal)](docs/validation/ETAPA_4.md) implementada, verificada em testes isolados e aceita em VMs Arch e CachyOS com KDE. A próxima expansão prevista é a etapa 5, para ampliar a cobertura de preferências e aplicativos.
+- Status: [primeira versão (etapas 0 a 3)](docs/validation/ETAPA_3.md) concluída e [etapa 4 (perfis, histórico Git e terminal)](docs/validation/ETAPA_4.md) implementada, verificada em testes isolados e aceita em VMs Arch e CachyOS com KDE. A [etapa 5](docs/validation/ETAPA_5.md) está em andamento, com um primeiro incremento entregue.
 
 Este documento detalha as etapas 0 a 7 do planejamento em entregas pequenas e verificáveis. Não substitui os requisitos nem consolida tecnologias ainda sujeitas à validação técnica.
 

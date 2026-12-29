@@ -12,6 +12,8 @@ O pacote `configurador_linux` contém captura, aplicação e instalação de pro
 | `package_bridge.py` | Protocolo fechado e validado de instalação via PolicyKit |
 | `kde_apply.py`, `qt_state.py` | Escrita restrita e verificação em novo cliente Qt |
 | `local_state.py` | Backups, trava e substituição de arquivos locais |
+| `module_specs.py`, `module_adapters.py` | Preferências permitidas dos módulos da etapa 5 e sua leitura e gravação |
+| `references.py` | Comparação com uma referência fornecida pelo usuário |
 | `security.py`, `images.py` | Campos públicos, leitura limitada, caminhos e normalização de imagens |
 | `presets.py`, `profiles.py`, `storage.py` | Esquemas v1/v2, composição de perfis, integridade, leitura e atualização exclusiva |
 | `comparison.py`, `git_history.py` | Comparação estruturada, recaptura revisável e histórico/commit explícito no Git local |
