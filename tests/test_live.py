@@ -475,3 +475,25 @@ class ExportTests(unittest.TestCase):
                 self.assertIn("não foi salvo", window.review_banner.text())
             finally:
                 window.close()
+
+
+class BannerTests(unittest.TestCase):
+    def test_notice_closes_by_button_or_after_a_while(self):
+        from PySide6.QtWidgets import QApplication
+        from configurador_linux.home import NOTICE_MS, Banner
+
+        app = QApplication.instance() or QApplication([])
+        self.assertTrue(10_000 <= NOTICE_MS <= 15_000)
+        banner = Banner()
+        banner.announce("Salvo")
+        self.assertTrue(banner.timer.isActive())
+        banner.close_button.click()
+        self.assertTrue(banner.isHidden())
+        self.assertFalse(banner.timer.isActive())
+        banner.timer.setInterval(20)
+        banner.announce("Salvo")
+        deadline = time.monotonic() + 5
+        while not banner.isHidden() and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        self.assertTrue(banner.isHidden())

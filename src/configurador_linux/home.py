@@ -1,6 +1,6 @@
 """Tela inicial: menu lateral recolhível, resumo no topo e diagnóstico no restante."""
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
@@ -323,21 +323,55 @@ def fade_over(container, snapshot, duration=400):
     animation.start()
 
 
-class Banner(QLabel):
-    """Aviso visível de sucesso ou de falha; fica oculto quando não há o que dizer."""
+NOTICE_MS = 12_000
+
+
+class Banner(QFrame):
+    """Aviso temporário de sucesso ou de falha, com botão para fechar antes do tempo."""
 
     def __init__(self):
         super().__init__()
-        self.setWordWrap(True)
-        self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.setObjectName("banner")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 6, 6, 6)
+        self.message = QLabel()
+        self.message.setWordWrap(True)
+        self.message.setTextFormat(Qt.TextFormat.PlainText)
+        self.message.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        row.addWidget(self.message, 1)
+        self.close_button = QPushButton("✕")
+        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.close_button.setToolTip("Fechar aviso")
+        self.close_button.setAccessibleName("Fechar aviso")
+        self.close_button.setFixedSize(28, 28)
+        self.close_button.clicked.connect(self.hide)
+        row.addWidget(self.close_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setInterval(NOTICE_MS)
+        self.timer.timeout.connect(self.hide)
         self.hide()
 
     def announce(self, text, ok=True):
         color = "#1e6b3a" if ok else "#8a2630"
-        self.setStyleSheet(f"background: {color}; color: white; border-radius: 6px; padding: 10px; font-weight: bold;")
-        self.setText(f"{'✓' if ok else '✕'}  {text}")
+        self.setStyleSheet(
+            f"#banner {{ background: {color}; border-radius: 6px; }}"
+            "#banner QLabel { background: transparent; color: white; font-weight: bold; }"
+            "#banner QPushButton { background: transparent; color: white; border: none; border-radius: 4px;"
+            " font-weight: bold; }"
+            "#banner QPushButton:hover, #banner QPushButton:focus { background: rgba(255, 255, 255, 60); }")
+        self.message.setText(f"{'✓' if ok else '✕'}  {text}")
         self.show()
+        self.timer.start()  # um aviso novo reinicia a contagem
+
+    def text(self):
+        return self.message.text()
+
+    def hideEvent(self, event):
+        # Só o fechamento encerra a contagem; trocar de tela não.
+        if self.isHidden():
+            self.timer.stop()
+        super().hideEvent(event)
 
 
 def build_home(window, report):
