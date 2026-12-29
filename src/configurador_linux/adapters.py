@@ -63,6 +63,10 @@ def packages(inventory, run=query):
     except Invalid:
         inventory.warnings.append("Não foi possível inventariar os pacotes instalados.")
         return
+    try:
+        inventory.explicit = set(run("pacman", "-Qqe").split())
+    except Invalid:
+        inventory.warnings.append("Não foi possível separar os programas instalados por você das dependências.")
     repos = {}
     try:
         sync = run("pacman", "-Sl").splitlines()

@@ -1,5 +1,6 @@
 """Transações, consentimento e arquivos sintéticos sem pacman ou root."""
 
+import argparse
 import io
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ from unittest.mock import Mock, patch
 from PySide6.QtWidgets import QApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from configurador_linux import cli
 from configurador_linux import package_bridge as bridge, programs
 from configurador_linux.core import Environment, Inventory
 from configurador_linux.gui import Window
@@ -166,6 +168,34 @@ class ServiceTests(unittest.TestCase):
         self.assertFalse(result.targets)
         self.assertEqual(read.call_count, 2)
 
+    def test_large_selections_are_split_and_a_bad_package_does_not_block_the_batch(self):
+        names = [f"p{index:03}" for index in range(450)]
+        catalog = "\n".join(f"extra {name} 1-1" for name in names)
+        done = set()
+
+        def run(*args, **_):
+            if args[1] == "-Q":
+                return "\n".join(["base 1-1", *(f"{name} 1-1" for name in sorted(done))])
+            if args[1] == "-Sl":
+                return catalog
+            targets = [value.split("/")[1] for value in args if value.startswith("extra/")]
+            if "p007" in targets:  # conflito que impede o pacman de resolver o conjunto
+                raise Invalid("conflito")
+            return "\n".join(f"extra {name} 1-1" for name in targets)
+
+        doc = preset(*(program(name, "repository", "extra") for name in names))
+        sizes = []
+        while True:
+            plan = programs.make_plan(self.dest, doc, set(names), run, lambda _: True)
+            if not plan.targets:
+                break
+            sizes.append(len(plan.targets))
+            done.update(target.split("/")[1] for target in plan.targets)
+            statuses = {item.name: item.status for item in plan.items}
+            self.assertEqual(statuses["p007"], "bloqueado")
+        self.assertEqual(sum(sizes), 449)
+        self.assertTrue(all(size <= programs.BATCH for size in sizes) and len(sizes) >= 3, sizes)
+
     def test_refusal_retains_partial_report_and_blocks_preferences(self):
         plan = programs.Plan((programs.Program("demo", "oficial", ""),), ("extra/demo",),
                              (("extra", "demo", "1-1"), ("extra", "dep", "1-1")), frozenset(), ())
@@ -188,6 +218,27 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(Invalid):
             programs.require_installed(records, Mock(return_value="demo 2-1"))
         programs.require_installed(records, Mock(return_value="demo 1-1"))
+
+
+class CliBatchTests(unittest.TestCase):
+    def test_each_batch_asks_again_and_a_refusal_stops_the_chain(self):
+        def plan(name, waiting=()):
+            items = (programs.Program(name, "oficial", ""),
+                     *(programs.Program(other, "próximo lote", "") for other in waiting))
+            return programs.Plan(items, (f"extra/{name}",), (("extra", name, "1-1"),), frozenset(), ())
+
+        args = argparse.Namespace(preset="p.json", pref=None, all_prefs=False, program=None,
+                                  all_programs=True, allow_official=False)
+        done = (programs.Program("um", "concluído", "", version="1-1"),)
+        out = io.StringIO()
+        with patch.object(cli.storage, "load_resolved"), patch.object(cli.profiles, "format_summary"), \
+                patch.object(cli, "_select_from_resolved", return_value=((), ("um", "dois"), {})), \
+                patch.object(programs, "make_plan", side_effect=[plan("um", ["dois"]), plan("dois")]), \
+                patch.object(programs, "install_official", return_value=(done, "")) as install, \
+                patch.object(cli, "_confirm", side_effect=[True, False]) as confirm:
+            self.assertEqual(cli._cmd_apply(args, None, Mock(), io.StringIO(), out, out), 1)
+        self.assertEqual(confirm.call_count, 2)
+        install.assert_called_once()
 
 
 class GuiTests(unittest.TestCase):

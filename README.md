@@ -18,7 +18,7 @@ PYTHONPATH=src python -m configurador_linux
 ```
 
 1. Confira a distribuição, a sessão, as ferramentas e os avisos no diagnóstico.
-2. Selecione preferências (cores, fontes, papel de parede, painéis, monitores, áudio etc.) ou programas. Nenhum item começa marcado. O papel de parede selecionado vai dentro do preset. Para pacotes externos, confirme AUR somente se conhece a procedência.
+2. Selecione preferências (cores, fontes, papel de parede, painéis, monitores, áudio etc.) ou programas. Os programas instalados por você já vêm marcados; as dependências ficam ocultas até você pedir, e as preferências começam desmarcadas. O papel de parede selecionado vai dentro do preset. Para pacotes externos, confirme AUR somente se conhece a procedência.
 3. Revise os valores, os programas e a miniatura da imagem, quando houver. Confirme a revisão e escolha um **arquivo `.json` novo** para exportar.
 
 O preset contém apenas a seleção. Temas e fontes são referenciados pelo valor local; as imagens de papel de parede selecionadas, do sistema ou do usuário, vão dentro do manifesto. A ferramenta não publica o arquivo.
@@ -28,7 +28,9 @@ prévia e autorize individualmente as mudanças. O relatório indica o backup
 privado, que pode ser aberto em **Recuperar backup…**. Veja os
 [limites da aplicação e da recuperação](docs/validation/ETAPA_2.md).
 
-Para instalar programas, inclua-os na seleção. A GUI mostra o lote oficial
+Para instalar programas, inclua-os na seleção (há um botão para marcar todos). Acima de
+200 programas, a instalação é dividida em lotes, cada um com sua própria autorização.
+A GUI mostra o lote oficial
 do pacman e, no AUR, separa revisão da receita, construção sem root e
 autorização do artefato. Após verificar os programas selecionados, a GUI
 pode gerar a prévia das preferências. Consulte os

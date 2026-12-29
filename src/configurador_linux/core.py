@@ -47,6 +47,7 @@ class Inventory:
     environment: Environment
     preferences: dict[str, str] = field(default_factory=dict)
     packages: dict[str, Package] = field(default_factory=dict)
+    explicit: set[str] = field(default_factory=set)  # vazio quando o pacman não informa
     resources: dict[str, dict] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     reference_status: dict[str, tuple[str, str]] = field(default_factory=dict)

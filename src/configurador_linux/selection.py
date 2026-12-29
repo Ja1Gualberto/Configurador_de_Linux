@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QCheckBox, QTreeWidget, QTreeWidgetItem
 CHECKED = Qt.CheckState.Checked
 UNCHECKED = Qt.CheckState.Unchecked
 PARTIAL = Qt.CheckState.PartiallyChecked
+DEPENDENCY = Qt.ItemDataRole.UserRole + 2  # item que só aparece a pedido
 
 SECTIONS = {
     "kde": "Aparência", "login": "Aparência",
@@ -32,6 +33,9 @@ class SelectionTree(QTreeWidget):
         super().__init__()
         self.sections = {}
         self.query = ""
+        self.dependencies = QCheckBox("Mostrar também as dependências (instaladas automaticamente pelo sistema)")
+        self.dependencies.toggled.connect(lambda _: self.filter(self.query))
+        self.dependencies.hide()
         self.master = QCheckBox("Marcar tudo")
         self.master.setTristate(True)
         self.master.clicked.connect(self._toggle_all)
@@ -67,7 +71,8 @@ class SelectionTree(QTreeWidget):
         for section in self.sections.values():
             found = False
             for item in self.entries(section):
-                hidden = self.query not in item.text(0).casefold()
+                hidden = (self.query not in item.text(0).casefold()
+                          or bool(item.data(0, DEPENDENCY)) and not self.dependencies.isChecked())
                 item.setHidden(hidden)
                 found = found or not hidden
             section.setHidden(not found)

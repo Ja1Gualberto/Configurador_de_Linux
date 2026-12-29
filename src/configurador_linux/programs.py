@@ -80,14 +80,61 @@ def root_helper(mode):
     return (bridge.LIBEXEC / ("install-" + mode)).is_file() and Path("/usr/bin/pkexec").is_file()
 
 
+BATCH = 200  # limite de cada autorização no auxiliar administrativo
+
+
+def _resolve(targets, run):
+    """Transação prevista pelo pacman para o lote, ou None se ele não puder ser resolvido."""
+    try:
+        transaction = bridge.rows(run("pacman", "-Su", "--needed", "--print", "--print-format", "%r %n %v",
+                                      *targets, timeout=100))
+        bridge.official_request(targets, transaction)
+    except (bridge.Refused, Invalid):
+        return None
+    return transaction
+
+
+def _resolvable(targets, run, budget):
+    """Separar por bisseção os alvos que impedem a resolução; devolve (bons, ruins)."""
+    if budget[0] <= 0:
+        return [], list(targets)
+    budget[0] -= 1
+    if _resolve(tuple(targets), run) is not None:
+        return list(targets), []
+    if len(targets) == 1:
+        return [], list(targets)
+    half = len(targets) // 2
+    left, left_bad = _resolvable(targets[:half], run, budget)
+    right, right_bad = _resolvable(targets[half:], run, budget)
+    return left + right, left_bad + right_bad
+
+
+def next_batch(pending, run):
+    """Escolher o próximo lote instalável; pacotes problemáticos não travam os demais."""
+    remaining, problems = list(pending), set()
+    budget = [80]  # consultas ao pacman reservadas para isolar problemas
+    while remaining:
+        batch = tuple(remaining[:BATCH])
+        transaction = _resolve(batch, run)
+        if transaction is None:
+            good, bad = _resolvable(batch, run, budget)
+            problems.update(bad)
+            batch = tuple(good)
+            transaction = _resolve(batch, run) if batch else None
+            if transaction is None:
+                problems.update(batch)
+        if transaction is not None:
+            return batch, transaction, problems
+        remaining = [target for target in remaining if target not in problems]
+    return (), (), problems
+
+
 def make_plan(destination, doc, selected, run=adapters.query, helper=root_helper, which=shutil.which):
     validate(doc)
     env = destination.identity()
     programs = {item["name"]: item for item in doc["programs"]}
     if not selected <= programs.keys():
         raise Invalid("Seleção de programas inválida.")
-    if len(selected) > 200:
-        raise Invalid("Selecione até 200 programas por vez.")
     current, catalog = installed(run), repo_list(run)
     preferred = {}
     for repo, name in catalog:
@@ -128,17 +175,20 @@ def make_plan(destination, doc, selected, run=adapters.query, helper=root_helper
         else:
             status = Program(name, "bloqueado", "Origem não comprovada; não será convertido em pacote AUR.")
         items.append(status)
-    targets = tuple(sorted(item.target for item in items if item.status == "oficial"))
-    transaction = ()
-    if targets:
-        try:
-            transaction = bridge.rows(run("pacman", "-Su", "--needed", "--print", "--print-format", "%r %n %v",
-                                          *targets, timeout=100))
-            bridge.official_request(targets, transaction)
-        except (bridge.Refused, Invalid):
-            items = [Program(item.name, "bloqueado", "Pacman não resolveu toda a transação com as bases locais.")
-                     if item.target else item for item in items]
-            targets, transaction = (), ()
+    targets, transaction, problems = next_batch(
+        sorted(item.target for item in items if item.status == "oficial"), run)
+    waiting = []
+    for index, item in enumerate(items):
+        if item.status != "oficial" or item.target in targets:
+            continue
+        if item.target in problems:
+            items[index] = Program(item.name, "bloqueado", "Pacman não resolveu este pacote com as bases locais.")
+        else:
+            waiting.append(item.name)
+            items[index] = Program(item.name, "próximo lote", "Será oferecido depois que este lote for instalado.")
+    if waiting:
+        warnings.append(f"Instalação em lotes de até {BATCH}: este tem {len(targets)} programa(s) e restam "
+                        f"{len(waiting)}. Cada lote pede uma autorização.")
     upgrades = frozenset(name for _, name, version in transaction if name in current and current[name] != version)
     return Plan(tuple(items), targets, transaction, upgrades, tuple(warnings))
 

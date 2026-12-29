@@ -55,14 +55,14 @@ class InventoryTests(unittest.TestCase):
         installed = "ok 1\nmulti 2\nold 1\ncustom 1"
         sync = "extra ok 1\ncore multi 2\nextra multi 2\nextra old 3"
         inv = Inventory(fixture().environment)
-        adapters.packages(inv, Mock(side_effect=[installed, sync]))
+        adapters.packages(inv, Mock(side_effect=[installed, "", sync]))
         self.assertEqual([p.origin for p in inv.packages.values()],
                          ["repository", "unknown", "unknown", "external"])
         preset = services.review(inv, Selection(set(), {"custom"}, {"custom"}))
         self.assertEqual(preset["programs"][0]["origin"], "aur-user-confirmed")
         with self.assertRaises(Invalid):
             services.review(inv, Selection(set(), {"ok"}, {"ok"}))
-        adapters.packages(inv, Mock(side_effect=[installed, Invalid()]))
+        adapters.packages(inv, Mock(side_effect=[installed, "", Invalid()]))
         self.assertTrue(all(p.origin == "unknown" for p in inv.packages.values()))
 
     def test_unsupported_environment_does_not_query_preferences_or_inventory(self):

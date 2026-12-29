@@ -24,7 +24,7 @@ from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
 from .security import Invalid
-from .selection import SECTIONS, SelectionTree
+from .selection import DEPENDENCY, SECTIONS, SelectionTree
 
 
 class Task(QThread):
@@ -104,7 +104,7 @@ class Window(QMainWindow):
         self.pages.addWidget(selection_page)
         selection.addWidget(page_header(
             "Escolha o que salvar",
-            "Marque o que quer guardar no preset. Nada vem marcado e nada muda no computador. "
+            "Os programas que você instalou já vêm marcados; preferências, não. Nada muda no computador. "
             "Na próxima tela você confere tudo antes de exportar.",
             ("← Voltar", lambda: self.pages.setCurrentIndex(0)),
             ("Revisar seleção →", self.review), step=2))
@@ -116,6 +116,7 @@ class Window(QMainWindow):
         selection.addWidget(self.filter)
         self.tree = SelectionTree()
         self.tree.setHeaderLabels(["Incluir / item", "Valor ou versão", "Origem", "Confirmo que veio do AUR"])
+        selection.addWidget(self.tree.dependencies)
         selection.addWidget(self.tree.master)
         selection.addWidget(self.tree)
 
@@ -159,10 +160,19 @@ class Window(QMainWindow):
 
     def setup_apply(self):
         self.apply_index = self.pages.count()
+        self.apply_masters = []
         layout = self.page("Aplicação — confira o preset efetivo e escolha o que comparar")
         self.effective_summary = readonly()
         self.effective_summary.setMaximumHeight(160)
         layout.addWidget(self.effective_summary)
+        marks = QHBoxLayout()
+        layout.addLayout(marks)
+        for title, programs_group in (("Marcar todas as preferências", False), ("Marcar todos os programas", True)):
+            box = QCheckBox(title)
+            box.clicked.connect(lambda checked, group=programs_group: self.mark_apply(group, checked))
+            marks.addWidget(box)
+            self.apply_masters.append(box)
+        marks.addStretch(1)
         self.apply_items = QTreeWidget()
         self.apply_items.setHeaderLabels(["Incluir", "Valor do preset", "Origem na composição"])
         layout.addWidget(self.apply_items)
@@ -284,6 +294,8 @@ class Window(QMainWindow):
         self.apply_preset = preset
         self.effective_summary.setPlainText(profiles.format_summary(resolved))
         self.apply_items.clear()
+        for box in self.apply_masters:
+            box.setChecked(False)
         self.asset_preview.clear()
         for key, value in profiles.flatten_modules(preset).items():
             message = display_value(key, value)
@@ -403,6 +415,12 @@ class Window(QMainWindow):
     def checked(tree):
         return frozenset(tree.topLevelItem(i).data(0, ROLE) for i in range(tree.topLevelItemCount())
                          if tree.topLevelItem(i).checkState(0) == CHECKED)
+
+    def mark_apply(self, programs_group, checked):
+        for index in range(self.apply_items.topLevelItemCount()):
+            item = self.apply_items.topLevelItem(index)
+            if isinstance(item.data(0, ROLE), (tuple, list)) == programs_group:
+                item.setCheckState(0, CHECKED if checked else UNCHECKED)
 
     def plan_apply(self):
         selected = self.checked(self.apply_items)
@@ -626,6 +644,11 @@ class Window(QMainWindow):
                                  package.repository or ORIGINS[package.origin])
             if package.origin == "external":
                 item.setCheckState(3, UNCHECKED)
+            if result.explicit:
+                if name in result.explicit:
+                    item.setCheckState(0, CHECKED)
+                else:
+                    item.setData(0, DEPENDENCY, True)
         blocked = self.tree.blockSignals(True)
         for item in self.items():
             state = marked.get(item.data(0, ROLE))
@@ -634,6 +657,7 @@ class Window(QMainWindow):
                 if state[1] == CHECKED:
                     item.setCheckState(3, CHECKED)
         self.tree.blockSignals(blocked)
+        self.tree.dependencies.setVisible(bool(result.explicit))
         self.tree.resizeColumnToContents(0)
         self.filter_items(self.filter.text())
         self.select.setEnabled(bool(self.tree.topLevelItemCount()) and env.supported)

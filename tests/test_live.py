@@ -497,3 +497,40 @@ class BannerTests(unittest.TestCase):
             app.processEvents()
             time.sleep(0.01)
         self.assertTrue(banner.isHidden())
+
+
+class ProgramSelectionTests(unittest.TestCase):
+    def test_only_explicit_programs_come_marked_and_apply_screen_marks_in_bulk(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        from configurador_linux.core import Package
+        from configurador_linux.gui import Window
+
+        app = QApplication.instance() or QApplication([])
+        env = Environment("arch", "x86_64", "KDE", "wayland", "pessoa", "/home/pessoa", {}, "6.8.3")
+        inventory = Inventory(env, {"shell:panels": structured.encode([PANEL])},
+                              packages={name: Package(name, "1-1", "repository", "extra")
+                                        for name in ("editor", "biblioteca")},
+                              explicit={"editor"})
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            window = Window(discover=lambda *_: inventory,
+                            destination=Destination(root / "c", root / "d", root / "s"))
+            try:
+                while window.task:
+                    app.processEvents()
+                items = {item.data(0, 0x100)[1]: item for item in window.items()}
+                checked = Qt.CheckState.Checked
+                self.assertEqual([k for k, v in items.items() if v.checkState(0) == checked], ["editor"])
+                self.assertTrue(items["biblioteca"].isHidden())
+                window.tree.master.click()  # marca só o que está à vista
+                self.assertNotEqual(items["biblioteca"].checkState(0), checked)
+                window.tree.dependencies.setChecked(True)
+                self.assertFalse(items["biblioteca"].isHidden())
+                window.review()
+                window.show_import(window.preset)
+                window.apply_masters[1].click()
+                marked = window.checked(window.apply_items)
+                self.assertTrue(marked and all(isinstance(key, (tuple, list)) for key in marked))
+            finally:
+                window.close()

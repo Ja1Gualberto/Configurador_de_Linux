@@ -1,5 +1,6 @@
 """Telas do fluxo de instalação; as regras ficam em programs.py."""
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QPlainTextEdit
 
 from . import programs
@@ -17,6 +18,7 @@ class PackageWorkflow:
         self.host = window
         self.plan = self.recipe = self.artifact = None
         self.records, self.dependency_records, self.errors = {}, (), {}
+        self.request, self.installed_now = None, {}
         self.preference_keys = frozenset()
 
         self.index = window.pages.count()
@@ -61,6 +63,8 @@ class PackageWorkflow:
 
     def start(self, preset, selected, preferences):
         self.preference_keys = preferences
+        self.request = (preset, selected)
+        self.installed_now = {}
         self.host.start_task("Consultando pacman sem alterar o sistema…", self.show_plan,
                              programs.make_plan, self.host.destination, preset, selected)
 
@@ -68,6 +72,7 @@ class PackageWorkflow:
         self.plan = plan
         self.records = {item.name: programs.Program(item.name, "aguarda decisão", item.detail)
                         if item.status in ("oficial", "aur") else item for item in plan.items}
+        self.records.update(self.installed_now)  # resultados de lotes anteriores
         self.dependency_records = ()
         self.errors = {}
         self.allow_official.setChecked(False)
@@ -116,12 +121,25 @@ class PackageWorkflow:
         records, warning = result
         self.dependency_records = records
         expected = {item.name for item in self.plan.items if item.status == "oficial"}
-        self.records.update({item.name: item for item in records if item.name in expected})
+        done = {item.name: item for item in records if item.name in expected}
+        self.records.update(done)
         if warning:
             self.errors["Pacman"] = warning
         self.allow_official.setChecked(False)
         self.render()
         self.host.statusBar().showMessage("Confira o relatório do pacman.")
+        if not warning and any(item.status == "próximo lote" for item in self.plan.items):
+            self.installed_now.update(done)
+            # A tarefa atual precisa terminar antes de preparar o lote seguinte.
+            QTimer.singleShot(0, self.host, self.prepare_next_batch)
+
+    def prepare_next_batch(self):
+        if self.host.task is not None:
+            QTimer.singleShot(50, self.host, self.prepare_next_batch)
+            return
+        preset, selected = self.request
+        self.host.start_task("Lote instalado. Preparando o próximo…", self.show_plan,
+                             programs.make_plan, self.host.destination, preset, selected)
 
     def fetch(self):
         name = self.aur_names.currentText()

@@ -279,22 +279,28 @@ def _cmd_apply(args, _discover, destination, stdin, out, _err):
         print("Prévia de programas:", file=out)
         for item in pkg_plan.items:
             print(f"  [pkg] {item.name}: {item.status} — {item.detail}", file=out)
-        if pkg_plan.transaction:
+        aur_items = [item for item in pkg_plan.items if item.status == "aur"]
+        batch = pkg_plan
+        while batch.transaction:
             print("Transação oficial prevista:", file=out)
-            for repo, name, version in pkg_plan.transaction:
-                kind = "Atualizar" if name in pkg_plan.upgrades else "Instalar"
+            for repo, name, version in batch.transaction:
+                kind = "Atualizar" if name in batch.upgrades else "Instalar"
                 print(f"  {kind} {repo}/{name} {version}", file=out)
-            if _confirm("Autorizar transação oficial no pacman?", args.allow_official, stdin, out):
-                done_rows, warning = programs.install_official(pkg_plan)
-                expected = {item.name for item in pkg_plan.items if item.status == "oficial"}
-                records.update({row.name: row for row in done_rows if row.name in expected})
-                if warning:
-                    errors["Pacman"] = warning
-            else:
+            if not _confirm("Autorizar transação oficial no pacman?", args.allow_official, stdin, out):
                 errors["Pacman"] = "Transação oficial recusada pelo usuário."
-        for item in pkg_plan.items:
-            if item.status != "aur":
-                continue
+                break
+            done_rows, warning = programs.install_official(batch)
+            expected = {item.name for item in batch.items if item.status == "oficial"}
+            records.update({row.name: row for row in done_rows if row.name in expected})
+            if warning:
+                errors["Pacman"] = warning
+                break
+            if not any(item.status == "próximo lote" for item in batch.items):
+                break
+            batch = programs.make_plan(destination, chosen, sel_pkgs)
+            for line in batch.warnings:
+                print(line, file=out)
+        for item in aur_items:
             recipe = programs.fetch_recipe(item.name)
             print(f"Receita AUR {recipe.name} {recipe.version} (commit {recipe.commit}):", file=out)
             for file_path, mode, content in recipe.files:
