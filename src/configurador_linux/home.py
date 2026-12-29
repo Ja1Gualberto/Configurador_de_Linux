@@ -152,6 +152,7 @@ HEADER_STYLE = """
 QPushButton { padding: 8px 16px; }
 QPushButton#primary { background: palette(highlight); color: palette(highlighted-text); font-weight: bold;
     border: none; border-radius: 6px; }
+QPushButton#primary:disabled { background: palette(button); color: palette(mid); }
 """
 
 

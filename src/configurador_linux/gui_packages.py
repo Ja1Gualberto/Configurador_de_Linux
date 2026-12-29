@@ -1,9 +1,19 @@
 """Telas do fluxo de instalação; as regras ficam em programs.py."""
 
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QPlainTextEdit
+from PySide6.QtWidgets import (
+    QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QPushButton, QTabWidget,
+    QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+)
 
 from . import programs
+from .home import STYLE, page_header
+
+CARDS = (("batch", "Neste lote"), ("waiting", "Próximos lotes"), ("done", "Instalados agora"),
+         ("present", "Já no computador"), ("attention", "Precisam de atenção"))
+GROUPS = (("batch", "Serão instalados neste lote", True), ("attention", "Precisam de atenção", True),
+          ("aur", "Do AUR, revisados um a um", True), ("done", "Instalados agora", False),
+          ("waiting", "Próximos lotes", False), ("present", "Já no computador", False))
 
 
 def notes(layout):
@@ -21,23 +31,7 @@ class PackageWorkflow:
         self.request, self.installed_now = None, {}
         self.preference_keys = frozenset()
 
-        self.index = window.pages.count()
-        page = window.page("Programas — transação e resultados")
-        self.summary = notes(page)
-        self.allow_official = QCheckBox("Autorizo todos os pacotes e atualizações da transação oficial exibida.")
-        page.addWidget(self.allow_official)
-        self.install_official_btn = window.button(page, "Autorizar transação oficial…", self.official)
-        row = QHBoxLayout()
-        page.addLayout(row)
-        self.aur_names = QComboBox()
-        row.addWidget(self.aur_names)
-        self.fetch_btn = window.button(row, "Obter receita com yay para revisão…", self.fetch)
-        row = QHBoxLayout()
-        page.addLayout(row)
-        window.button(row, "← Seleção", lambda: window.pages.setCurrentIndex(window.apply_index))
-        self.next_btn = window.button(row, "Gerar prévia das preferências →", self.next)
-        self.allow_official.toggled.connect(self.update_buttons)
-        self.aur_names.currentTextChanged.connect(self.update_buttons)
+        self._build_page(window)
 
         self.recipe_index = window.pages.count()
         page = window.page("AUR — revise todos os arquivos da receita")
@@ -60,6 +54,110 @@ class PackageWorkflow:
         window.button(row, "← Descartar artefato", self.back)
         self.install_aur_btn = window.button(row, "Autorizar instalação AUR…", self.install_aur)
         self.allow_aur.toggled.connect(self.install_aur_btn.setEnabled)
+
+    def _build_page(self, window):
+        self.index = window.pages.count()
+        content = QWidget()
+        content.setStyleSheet(STYLE)
+        window.pages.addWidget(content)
+        page = QVBoxLayout(content)
+        header = page_header(
+            "Instalar programas",
+            "Confira o que será instalado. Nada muda no computador antes da sua autorização.",
+            ("← Seleção", lambda: window.pages.setCurrentIndex(window.apply_index)),
+            ("Gerar prévia das preferências →", self.next))
+        _, self.next_btn = header.findChildren(QPushButton)
+        page.addWidget(header)
+
+        row = QHBoxLayout()
+        page.addLayout(row)
+        self.cards = {}
+        for key, title in CARDS:
+            card = QFrame()
+            card.setObjectName("card")
+            box = QVBoxLayout(card)
+            caption = QLabel(title)
+            caption.setWordWrap(True)
+            box.addWidget(caption)
+            value = QLabel("—")
+            value.setObjectName("cardValue")
+            box.addWidget(value)
+            row.addWidget(card, 1)
+            self.cards[key] = value
+
+        self.notice = QLabel()
+        self.notice.setWordWrap(True)
+        page.addWidget(self.notice)
+
+        tabs = QTabWidget()
+        self.items = QTreeWidget()
+        self.items.setHeaderLabels(["Programa", "Situação"])
+        self.items.setUniformRowHeights(True)
+        self.items.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        self.items.setColumnWidth(0, 320)
+        tabs.addTab(self.items, "Programas")
+        self.summary = QPlainTextEdit()
+        self.summary.setReadOnly(True)
+        tabs.addTab(self.summary, "Relatório em texto")
+        page.addWidget(tabs, 1)
+
+        self.official_box = QFrame()
+        self.official_box.setObjectName("card")
+        row = QHBoxLayout(self.official_box)
+        self.allow_official = QCheckBox()
+        row.addWidget(self.allow_official, 1)
+        self.install_official_btn = window.button(row, "Instalar este lote…", self.official)
+        page.addWidget(self.official_box)
+
+        self.aur_box = QFrame()
+        self.aur_box.setObjectName("card")
+        row = QHBoxLayout(self.aur_box)
+        row.addWidget(QLabel("Programa do AUR:"))
+        self.aur_names = QComboBox()
+        row.addWidget(self.aur_names, 1)
+        self.fetch_btn = window.button(row, "Obter receita com yay para revisão…", self.fetch)
+        page.addWidget(self.aur_box)
+
+        self.allow_official.toggled.connect(self.update_buttons)
+        self.aur_names.currentTextChanged.connect(self.update_buttons)
+
+    def fill_overview(self):
+        """Contagens e lista agrupada por situação, a partir dos resultados atuais."""
+        aur = {item.name for item in self.plan.items if item.status == "aur"}
+        groups = {key: [] for key, *_ in GROUPS}
+        for item in self.records.values():
+            key = {"aguarda decisão": "aur" if item.name in aur else "batch", "próximo lote": "waiting",
+                   "concluído": "done", "já conforme": "present"}.get(item.status, "attention")
+            groups[key].append(item)
+        for key, _ in CARDS:
+            self.cards[key].setText(str(len(groups[key])))
+        self.items.clear()
+        for key, title, expanded in GROUPS:
+            if not groups[key]:
+                continue
+            section = QTreeWidgetItem(self.items, [f"{title} ({len(groups[key])})"])
+            section.setFirstColumnSpanned(True)
+            for item in groups[key]:
+                entry = QTreeWidgetItem(section, [item.name, f"{item.status} — {item.detail}"])
+                entry.setToolTip(1, item.detail)
+            section.setExpanded(expanded)
+        if self.plan.transaction:
+            section = QTreeWidgetItem(
+                self.items, [f"Pacotes da transação, com dependências ({len(self.plan.transaction)})"])
+            section.setFirstColumnSpanned(True)
+            for repo, name, version in self.plan.transaction:
+                kind = "Atualizar" if name in self.plan.upgrades else "Instalar"
+                QTreeWidgetItem(section, [name, f"{kind} {version} de {repo}"])
+        notes = [*self.plan.warnings, *(f"{key}: {error}" for key, error in self.errors.items())]
+        if self.preference_keys and not programs.can_apply_settings(self.records.values(), self.errors):
+            notes.append("As preferências ficam bloqueadas enquanto houver programa selecionado não confirmado. "
+                         "Para continuar sem ele, volte à seleção e desmarque-o.")
+        self.notice.setText("\n".join(notes))
+        self.notice.setVisible(bool(notes))
+        self.allow_official.setText(f"Autorizo os {len(self.plan.transaction)} pacotes desta transação, "
+                                    "incluindo atualizações.")
+        self.official_box.setVisible(bool(groups["batch"]))
+        self.aur_box.setVisible(bool(aur))
 
     def start(self, preset, selected, preferences):
         self.preference_keys = preferences
@@ -100,6 +198,7 @@ class PackageWorkflow:
             lines.extend(("", "Preferências bloqueadas enquanto houver programa selecionado não confirmado.",
                           "Volte à seleção para excluir explicitamente um programa, se quiser continuar sem ele."))
         self.summary.setPlainText("\n".join(lines))
+        self.fill_overview()
         self.update_buttons()
 
     def update_buttons(self, *_):
