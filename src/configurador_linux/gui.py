@@ -5,6 +5,8 @@ import inspect
 import sys
 import os
 import json
+import re
+import unicodedata
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
@@ -17,7 +19,7 @@ from PySide6.QtWidgets import (
 from . import application, comparison, gallery, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .gui_packages import PackageWorkflow
-from .home import LoadingScreen, StepBar, build_home, fade_over, fill_cards, page_header
+from .home import Banner, LoadingScreen, StepBar, build_home, fade_over, fill_cards, page_header
 from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
@@ -45,6 +47,16 @@ class Task(QThread):
             self.failed.emit("Operação não concluída. Verifique ambiente, caminho e permissões.")
         else:
             self.result.emit(value)
+
+
+def profile_slug(name):
+    """Identificador interno do perfil: o formato não aceita espaços nem acentos."""
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "-", plain).strip("-._")[:64]
+    if name and (not slug or "/" in name or "\\" in name or name.startswith(".") or len(name) > 100
+                 or not name.isprintable()):
+        raise Invalid("Nome de preset inválido: use letras ou números, sem barras.")
+    return slug or None
 
 
 def readonly():
@@ -108,11 +120,19 @@ class Window(QMainWindow):
         profile_row = QHBoxLayout()
         review.addLayout(profile_row)
         self.profile_name = QLineEdit()
-        self.profile_name.setPlaceholderText("Opcional (v2): nome do perfil/variação")
-        profile_row.addWidget(self.profile_name)
+        self.profile_name.setPlaceholderText("Ex.: WorkLab")
         self.base_path = QLineEdit()
-        self.base_path.setPlaceholderText("Opcional (v2): caminho relativo da base (ex.: base.json)")
-        profile_row.addWidget(self.base_path)
+        self.base_path.setPlaceholderText("Deixe em branco, a menos que seja uma variação de outro (ex.: base.json)")
+        for title, field in (("Nome do preset (vira o nome do arquivo)", self.profile_name),
+                             ("Preset base (opcional, avançado)", self.base_path)):
+            column = QVBoxLayout()
+            label = QLabel(title)
+            label.setBuddy(field)
+            column.addWidget(label)
+            column.addWidget(field)
+            profile_row.addLayout(column)
+        self.review_banner = Banner()
+        review.addWidget(self.review_banner)
         self.consent = QCheckBox("Revisei os valores, as diferenças, os programas e os recursos selecionados.")
         review.addWidget(self.consent)
         nav = QHBoxLayout()
@@ -230,6 +250,7 @@ class Window(QMainWindow):
         self.update_btn.setEnabled(checked and self.update_target is not None)
 
     def start_new_capture(self):
+        self.home_banner.hide()
         self.update_target = None
         self.selection_mode.setText("Modo: nova captura")
         self.pages.setCurrentIndex(1)
@@ -491,7 +512,7 @@ class Window(QMainWindow):
         layout.addWidget(button)
         return button
 
-    def start_task(self, label, callback, function, *args, progress=None):
+    def start_task(self, label, callback, function, *args, progress=None, on_error=None):
         self.pages.setEnabled(False)
         self.statusBar().showMessage(label)
         self.task = Task(function, *args)
@@ -500,7 +521,7 @@ class Window(QMainWindow):
             self.task.progress.connect(progress)
             self.task.function = lambda *values, emit=self.task.progress.emit: function(*values, progress=emit)
         self.task.result.connect(callback)
-        self.task.failed.connect(self.statusBar().showMessage)
+        self.task.failed.connect(on_error or self.statusBar().showMessage)
         self.task.finished.connect(self.task_finished)
         self.task.start()
 
@@ -539,6 +560,7 @@ class Window(QMainWindow):
         app = QApplication.instance()
         self.select.setEnabled(False)
         self.report.clear()
+        self.home_banner.hide()
         fill_cards(self)
         self.tree.clear()
         self.inventory = self.preset = self.update_target = None
@@ -634,6 +656,20 @@ class Window(QMainWindow):
     def filter_items(self, query):
         self.tree.filter(query)
 
+    def compose(self):
+        """Montar o preset da seleção revisada com o nome e a base digitados agora."""
+        profile = profile_slug(self.profile_name.text().strip())
+        base = self.base_path.text().strip() or None
+        if base and not profile:
+            raise Invalid("Informe o nome do preset para usar um preset base.")
+        if self.update_target is not None:
+            _, _, previous = self.update_target
+            preset, diff = comparison.recapture(self.inventory, self.selection, previous, profile=profile, base=base)
+            return preset, comparison.format_diff(diff, title="Diferenças em relação ao preset anterior") + "\n\n"
+        if profile is not None:
+            return services.review_profile(self.inventory, self.selection, profile=profile, base=base), ""
+        return services.review(self.inventory, self.selection), ""
+
     def review(self):
         prefs, progs, aur = set(), set(), set()
         for item in self.items():
@@ -646,27 +682,13 @@ class Window(QMainWindow):
         if not (prefs or progs):
             self.statusBar().showMessage("Selecione ao menos um item.")
             return
-        selection = Selection(frozenset(prefs), frozenset(progs), frozenset(aur))
-        profile = self.profile_name.text().strip() or None
-        base = self.base_path.text().strip() or None
-        if base and not profile:
-            self.statusBar().showMessage("Informe um nome de perfil para usar uma base v2.")
-            return
-        diff_block = ""
+        self.selection = Selection(frozenset(prefs), frozenset(progs), frozenset(aur))
         try:
-            if self.update_target is not None:
-                _, _, prev_doc = self.update_target
-                self.preset, diff = comparison.recapture(
-                    self.inventory, selection, prev_doc, profile=profile, base=base
-                )
-                diff_block = comparison.format_diff(diff, title="Diferenças em relação ao preset anterior") + "\n\n"
-            elif profile is not None:
-                self.preset = services.review_profile(self.inventory, selection, profile=profile, base=base)
-            else:
-                self.preset = services.review(self.inventory, selection)
+            self.preset, diff_block = self.compose()
         except Invalid as error:
             self.statusBar().showMessage(str(error))
             return
+        self.review_banner.hide()
         summary = {**self.preset, "resources": {
             digest: {"media_type": asset["media_type"], "conteúdo": "Imagem incluída no JSON"}
             for digest, asset in self.preset["resources"].items()}}
@@ -685,26 +707,60 @@ class Window(QMainWindow):
         if self.preset is None or self.update_target is None or not self.consent.isChecked():
             return
         path, expected_bytes, _ = self.update_target
+        self.review_banner.hide()
+        try:
+            self.preset, _ = self.compose()
+        except Invalid as error:
+            self.save_failed(str(error))
+            return
         self.start_task("Atualizando preset original após revisão…", self.updated,
-                        storage.update, path, expected_bytes, self.preset)
+                        storage.update, path, expected_bytes, self.preset, on_error=self.save_failed)
 
     def updated(self, _):
         if self.update_target is not None:
             path, _, _ = self.update_target
             doc, raw = storage.load_raw(path)
             self.update_target = (path, raw, doc)
-        self.statusBar().showMessage("Preset atualizado localmente (sem commit automático no Git).")
+        self.finish_saving("Preset atualizado neste computador (sem commit automático no Git).")
 
     def save_as(self):
         if self.preset is None or not self.consent.isChecked():
             return
-        name, _ = QFileDialog.getSaveFileName(self, "Exportar como arquivo novo", str(Path.home() / "preset.json"),
-                                               "Preset (*.json)", options=QFileDialog.Option.DontConfirmOverwrite)
-        if name:
-            self.start_task("Exportando…", self.saved, storage.export, Path(name), self.preset)
+        self.review_banner.hide()
+        try:
+            preset, _ = self.compose()
+        except Invalid as error:
+            self.save_failed(str(error))
+            return
+        suggested = self.profile_name.text().strip() or "preset"
+        name, _ = QFileDialog.getSaveFileName(
+            self, "Exportar como arquivo novo", str(Path.home() / f"{suggested}.json"), "Preset (*.json)",
+            options=QFileDialog.Option.DontConfirmOverwrite)
+        if not name:
+            self.save_failed("Exportação cancelada.")
+            return
+        path = Path(name if name.endswith(".json") else name + ".json")
+        base = preset.get("base")
+        if base and not (path.parent / base).is_file():
+            self.save_failed(f"O preset base “{base}” não existe na pasta escolhida. "
+                             "Deixe o campo em branco se não usa um preset base.")
+            return
+        self.preset = preset
+        self.start_task("Exportando…", lambda _: self.finish_saving(f"Preset salvo em {path}"),
+                        storage.export, path, preset, on_error=self.save_failed)
 
-    def saved(self, _):
-        self.statusBar().showMessage("Preset exportado.")
+    def save_failed(self, reason):
+        """Permanecer na revisão para permitir a correção."""
+        self.review_banner.announce(f"O preset não foi salvo. {reason}", ok=False)
+        self.statusBar().showMessage("Preset não salvo.")
+
+    def finish_saving(self, message):
+        self.consent.setChecked(False)
+        self.profile_name.clear()
+        self.base_path.clear()
+        self.pages.setCurrentIndex(0)
+        self.home_banner.announce(message)
+        self.statusBar().showMessage(message)
 
 
 def main():

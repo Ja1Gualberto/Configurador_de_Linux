@@ -413,3 +413,60 @@ class SelectionTests(unittest.TestCase):
         tree.filter("pequena")
         tree.master.click()
         self.assertEqual([i.checkState(0) for i in tree.entries()], [unchecked] * 5 + [checked] * 2)
+
+
+class ExportTests(unittest.TestCase):
+    def test_typed_name_names_the_file_and_the_result_is_announced(self):
+        from unittest.mock import patch
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication, QFileDialog
+        from configurador_linux.gui import Window
+
+        app = QApplication.instance() or QApplication([])
+        env = Environment("arch", "x86_64", "KDE", "wayland", "pessoa", "/home/pessoa", {}, "6.8.3")
+        inventory = Inventory(env, {"shell:panels": structured.encode([PANEL])})
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            window = Window(discover=lambda *_: inventory,
+                            destination=Destination(root / "c", root / "d", root / "s"))
+
+            def wait():
+                deadline = time.monotonic() + 10
+                while (window.task or window.pages.currentWidget() is window.loading) \
+                        and time.monotonic() < deadline:
+                    app.processEvents()
+                    time.sleep(0.01)
+
+            def export():
+                suggested = []
+                with patch.object(QFileDialog, "getSaveFileName",
+                                  side_effect=lambda *a, **k: (suggested.append(a[2]) or a[2].replace(
+                                      str(Path.home()), str(root)), "")):
+                    window.save_as()
+                wait()
+                return suggested
+
+            try:
+                wait()
+                next(iter(window.items())).setCheckState(0, Qt.CheckState.Checked)
+                window.review()
+                # O nome é digitado depois da revisão e precisa valer mesmo assim.
+                window.profile_name.setText("Meu Laboratório")
+                window.base_path.setText("inexistente.json")
+                window.consent.setChecked(True)
+                export()
+                self.assertEqual(window.pages.currentIndex(), 2)
+                self.assertIn("não foi salvo", window.review_banner.text())
+                window.base_path.clear()
+                self.assertTrue(export()[0].endswith("Meu Laboratório.json"))
+                saved = storage.load(root / "Meu Laboratório.json")
+                self.assertEqual(saved["profile"], "Meu-Laboratorio")
+                self.assertEqual(window.pages.currentIndex(), 0)
+                self.assertIn("Preset salvo em", window.home_banner.text())
+                window.review()
+                window.profile_name.setText("Meu Laboratório")
+                window.consent.setChecked(True)
+                export()  # arquivo já existe: não sobrescrever e avisar
+                self.assertIn("não foi salvo", window.review_banner.text())
+            finally:
+                window.close()

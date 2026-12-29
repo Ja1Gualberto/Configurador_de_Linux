@@ -323,6 +323,23 @@ def fade_over(container, snapshot, duration=400):
     animation.start()
 
 
+class Banner(QLabel):
+    """Aviso visível de sucesso ou de falha; fica oculto quando não há o que dizer."""
+
+    def __init__(self):
+        super().__init__()
+        self.setWordWrap(True)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.hide()
+
+    def announce(self, text, ok=True):
+        color = "#1e6b3a" if ok else "#8a2630"
+        self.setStyleSheet(f"background: {color}; color: white; border-radius: 6px; padding: 10px; font-weight: bold;")
+        self.setText(f"{'✓' if ok else '✕'}  {text}")
+        self.show()
+
+
 def build_home(window, report):
     """Montar a tela inicial e guardar em `window` os botões usados pelo restante da interface."""
     page = QWidget()
@@ -363,6 +380,8 @@ def build_home(window, report):
     content.setSpacing(12)
     root.addLayout(content, 1)
 
+    window.home_banner = Banner()
+    content.addWidget(window.home_banner)
     content.addWidget(_label("Visão geral", "title"))
     content.addWidget(_label("Salve as configurações deste computador em um preset ou aplique um preset existente. "
                              "Nada é alterado sem a sua autorização.", wrap=True))
