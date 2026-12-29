@@ -69,4 +69,4 @@ pode gerar a prévia das preferências. Consulte os
 
 `experiments/gui/` contém a prova isolada da etapa 0; a interface do produto está em `src/configurador_linux/gui.py`.
 
-Os presets mantidos junto do projeto ficam em [`presets/`](presets/), com as imagens de papel de parede dentro do próprio arquivo. Backups, logs, segredos, pacotes offline e imagens de VMs devem permanecer fora deste repositório. A aplicação não instalará o Linux nem fará backup geral de arquivos pessoais.
+Os presets mantidos junto do projeto ficam em [`presets/`](presets/), com as imagens de papel de parede dentro do próprio arquivo, e aparecem na **Galeria de presets** da interface. Backups, logs, segredos, pacotes offline e imagens de VMs devem permanecer fora deste repositório. A aplicação não instalará o Linux nem fará backup geral de arquivos pessoais.

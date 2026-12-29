@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import application, comparison, git_history, profiles, programs, references, services, storage
+from . import application, comparison, gallery, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .gui_packages import PackageWorkflow
 from .home import LoadingScreen, build_home, fade_over, fill_cards, page_header
@@ -122,6 +122,12 @@ class Window(QMainWindow):
         self.setup_apply()
         self.setup_history()
         self.packages = PackageWorkflow(self)
+        self.gallery = gallery.Gallery(page_header(
+            "Galeria de presets",
+            "Veja como cada preset se parece e o que ele traz. Escolher um só abre a prévia.",
+            ("← Voltar", lambda: self.pages.setCurrentIndex(0)),
+            ("Abrir outra pasta…", self.choose_gallery_folder)), self.show_import)
+        self.pages.addWidget(self.gallery)
         self.loading = LoadingScreen(services.STEPS)
         self.pages.addWidget(self.loading)
         self.scan()
@@ -223,6 +229,22 @@ class Window(QMainWindow):
         self.update_target = None
         self.selection_mode.setText("Modo: nova captura")
         self.pages.setCurrentIndex(1)
+
+    def open_gallery(self, folder=None):
+        folder = Path(folder or gallery.default_folder())
+        self.start_task("Lendo os presets disponíveis…", self.show_gallery,
+                        lambda path: (path, gallery.load(path)), folder)
+
+    def choose_gallery_folder(self):
+        name = QFileDialog.getExistingDirectory(self, "Pasta com presets", str(Path.home()))
+        if name:
+            self.open_gallery(name)
+
+    def show_gallery(self, loaded):
+        folder, entries = loaded
+        self.gallery.show_entries(folder, entries)
+        self.pages.setCurrentWidget(self.gallery)
+        self.statusBar().showMessage(f"{len(entries)} preset(s) na galeria.")
 
     def open_preset(self):
         name, _ = QFileDialog.getOpenFileName(self, "Importar preset para revisão", str(Path.home()), "Preset (*.json)")

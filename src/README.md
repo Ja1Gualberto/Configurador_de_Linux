@@ -14,6 +14,7 @@ O pacote `configurador_linux` contém captura, aplicação e instalação de pro
 | `local_state.py` | Backups, trava e substituição de arquivos locais |
 | `module_specs.py`, `module_adapters.py` | Preferências permitidas dos módulos da etapa 5 e sua leitura e gravação |
 | `structured.py`, `live.py` | Valores estruturados validados e áreas aplicadas por serviços: Plasma, KWin, KScreen, áudio, bloqueio e login |
+| `gallery.py` | Galeria dos presets de `presets/`, com prévia ilustrativa |
 | `references.py` | Comparação com uma referência fornecida pelo usuário |
 | `security.py`, `images.py` | Campos públicos, leitura limitada, caminhos e normalização de imagens |
 | `presets.py`, `profiles.py`, `storage.py` | Esquemas v1/v2, composição de perfis, integridade, leitura e atualização exclusiva |

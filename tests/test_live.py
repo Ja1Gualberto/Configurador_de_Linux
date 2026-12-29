@@ -342,3 +342,44 @@ class LoadingTests(unittest.TestCase):
             finally:
                 release.set()
                 window.close()
+
+
+class GalleryTests(unittest.TestCase):
+    def test_gallery_describes_presets_and_opens_the_preview(self):
+        from PySide6.QtWidgets import QApplication
+        from configurador_linux import gallery
+        from configurador_linux.gui import Window
+
+        app = QApplication.instance() or QApplication([])
+        data, media_type = clean_image(png(0x225588))
+        digest = sha256(data).hexdigest()
+        env = Environment("arch", "x86_64", "KDE", "wayland", "pessoa", "/home/pessoa", {}, "6.8.3")
+        inventory = Inventory(env, {"wallpaper": digest, "shell:panels": structured.encode([PANEL])},
+                              resources={digest: {"media_type": media_type,
+                                                  "base64": __import__("base64").b64encode(data).decode()}})
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            storage.export(root / "meu-tema.json", services.review(
+                inventory, Selection(frozenset(inventory.preferences), frozenset())))
+            (root / "ruim.json").write_text("{}")
+            window = Window(discover=lambda *_: Inventory(env),
+                            destination=Destination(root / "c", root / "d", root / "s"))
+            try:
+                deadline = time.monotonic() + 10
+                while window.pages.currentIndex() != 0 and time.monotonic() < deadline:
+                    app.processEvents()
+                self.assertTrue(window.sidebar.advanced_group.isHidden())
+                window.sidebar.advanced_button.click()
+                self.assertFalse(window.sidebar.advanced_group.isHidden())
+                window.open_gallery(root)
+                while window.task:
+                    app.processEvents()
+                self.assertIs(window.pages.currentWidget(), window.gallery)
+                good, bad = gallery.load(root)
+                self.assertIn("1 painel(is) com 2 widget(s)", good.lines)
+                self.assertEqual((good.preview.width(), good.preview.height()), (gallery.WIDTH, gallery.HEIGHT))
+                self.assertTrue(bad.error)
+                window.gallery.use(good.resolved)
+                self.assertEqual(window.pages.currentIndex(), window.apply_index)
+            finally:
+                window.close()

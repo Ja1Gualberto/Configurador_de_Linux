@@ -16,6 +16,7 @@ STYLE = """
 #sidebar QPushButton:hover { background: palette(button); }
 #sidebar QPushButton:focus { border: 1px solid palette(highlight); }
 #sidebar QPushButton#primary { background: palette(highlight); color: palette(highlighted-text); font-weight: bold; }
+#sidebar QPushButton:checked { background: palette(button); }
 #sidebar QPushButton:disabled { color: palette(mid); background: transparent; }
 #appName { font-size: 16px; font-weight: bold; }
 #section { font-size: 11px; font-weight: bold; padding: 10px 10px 2px 10px; }
@@ -91,6 +92,38 @@ class Sidebar(QFrame):
         button.clicked.connect(slot)
         self.menu.addWidget(self._text(button))
         return button
+
+    def set_text(self, widget, text):
+        """Trocar o texto de um item, mantendo-o oculto enquanto o menu está recolhido."""
+        self.texts = [(item, text if item is widget else old) for item, old in self.texts]
+        widget.setText("" if self.collapsed else text)
+
+    def advanced(self):
+        """Grupo fechado por padrão para as ferramentas pouco usadas; devolve a função que inclui itens."""
+        button = self.entry("Avançado  ▸", "configure", QStyle.StandardPixmap.SP_FileDialogListView,
+                            lambda: None, "Mostrar ou esconder ferramentas pouco usadas")
+        button.setCheckable(True)
+        button.setAccessibleName("Avançado")
+        group = QWidget()
+        layout = QVBoxLayout(group)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(2)
+        group.setVisible(False)
+        self.menu.addWidget(group)
+
+        def toggle(opened):
+            group.setVisible(opened)
+            self.set_text(button, f"Avançado  {'▾' if opened else '▸'}")
+
+        button.toggled.connect(toggle)
+        self.advanced_button, self.advanced_group = button, group
+
+        def add(*args):
+            item = self.entry(*args)
+            layout.addWidget(item)  # move o item recém-criado para dentro do grupo
+            return item
+
+        return add
 
     def _describe(self):
         text = "Expandir menu" if self.collapsed else "Recolher menu"
@@ -258,14 +291,17 @@ def build_home(window, report):
     window.recapture_btn = entry("Atualizar preset existente…", "document-edit", pixmap.SP_FileDialogDetailedView,
                                  window.open_recapture, "Comparar um preset salvo com o sistema atual")
     section("APLICAR")
+    entry("Galeria de presets", "view-preview", pixmap.SP_DesktopIcon, window.open_gallery,
+          "Ver a aparência e o conteúdo dos presets disponíveis")
     entry("Importar para aplicar…", "document-open", pixmap.SP_DialogOpenButton, window.open_preset,
           "Abrir um preset, conferir a prévia e aplicar")
     entry("Recuperar backup…", "edit-undo", pixmap.SP_ArrowBack, window.open_backups,
           "Desfazer uma aplicação anterior")
-    section("FERRAMENTAS")
-    window.reference_btn = entry("Comparar com referência…", "kompare", pixmap.SP_FileDialogContentsView,
+    section("MAIS")
+    advanced = sidebar.advanced()
+    window.reference_btn = advanced("Comparar com referência…", "kompare", pixmap.SP_FileDialogContentsView,
                                  window.open_reference, "Marcar o que difere de um preset usado como base")
-    window.history_btn = entry("Histórico Git…", "view-history", pixmap.SP_BrowserReload, window.open_history,
+    window.history_btn = advanced("Histórico Git…", "view-history", pixmap.SP_BrowserReload, window.open_history,
                                "Ver e registrar versões de um preset")
     sidebar.menu.addStretch(1)
     window.refresh = entry("Atualizar diagnóstico", "view-refresh", pixmap.SP_BrowserReload, window.scan,

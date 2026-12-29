@@ -28,6 +28,7 @@ package() {
     install -Dm755 "$bridge" "$pkgdir/usr/lib/configurador-linux/install-official"
     install -Dm755 "$bridge" "$pkgdir/usr/lib/configurador-linux/install-aur"
     install -Dm755 "$bridge" "$pkgdir/usr/lib/configurador-linux/install-login"
+    install -Dm644 -t "$pkgdir/usr/share/configurador-linux/presets" presets/*.json
     install -Dm644 "$startdir/packaging/integrations/org.configuradorlinux.packages.policy" \
         "$pkgdir/usr/share/polkit-1/actions/org.configuradorlinux.packages.policy"
     install -Dm644 "$startdir/packaging/integrations/org.configuradorlinux.Application.desktop" \
