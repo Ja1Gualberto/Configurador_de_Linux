@@ -73,9 +73,6 @@ class Window(QMainWindow):
         diagnosis = self.page("1. Diagnóstico do ambiente")
         self.report = readonly()
         diagnosis.addWidget(self.report)
-        self.personal_images = QCheckBox("Incluir imagens da minha pasta pessoal (elas vão dentro do preset).")
-        self.personal_images.toggled.connect(lambda _: self.task or self.scan())
-        diagnosis.addWidget(self.personal_images)
         self.refresh = self.button(diagnosis, "Atualizar diagnóstico", self.scan)
         self.select = self.button(diagnosis, "Selecionar itens →", self.start_new_capture)
         actions = QHBoxLayout()
@@ -496,9 +493,7 @@ class Window(QMainWindow):
         self.tree.clear()
         self.inventory = self.preset = self.update_target = None
         self.selection_mode.setText("Modo: nova captura")
-        options = {"personal_images": True} if self.personal_images.isChecked() else {}
-        self.start_task("Consultando ambiente e bases locais…", self.display,
-                        lambda *args: self.discover(*args, **options),
+        self.start_task("Consultando ambiente e bases locais…", self.display, self.discover,
                         QIcon.themeName(), app.font().toString(), len(app.screens()), app.platformName())
 
     def open_reference(self):

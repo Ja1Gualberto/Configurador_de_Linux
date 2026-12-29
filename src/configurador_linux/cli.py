@@ -36,10 +36,9 @@ def _confirm(prompt, auto_yes, stdin, out):
     return answer in {"s", "sim", "y", "yes"}
 
 
-def _discover_inventory(discover_fn, args=None):
+def _discover_inventory(discover_fn):
     backend = os.getenv("XDG_SESSION_TYPE", "")
-    options = {"personal_images": True} if getattr(args, "personal_images", False) else {}
-    return discover_fn("", "", 0, backend, **options)
+    return discover_fn("", "", 0, backend)
 
 
 def _select_from_resolved(resolved, prefs_arg, all_prefs, pkgs_arg, all_pkgs):
@@ -68,7 +67,7 @@ def _select_from_resolved(resolved, prefs_arg, all_prefs, pkgs_arg, all_pkgs):
 
 
 def _cmd_diagnose(args, discover_fn, _dest, _stdin, out, _err):
-    inv = _discover_inventory(discover_fn, args)
+    inv = _discover_inventory(discover_fn)
     if args.reference:
         ref_doc = storage.load_resolved(Path(args.reference)).effective
         baseline = references.from_preset(ref_doc, name=f"Referência ({Path(args.reference).name})")
@@ -99,7 +98,7 @@ def _cmd_diagnose(args, discover_fn, _dest, _stdin, out, _err):
 
 
 def _cmd_capture(args, discover_fn, _dest, stdin, out, _err):
-    inv = _discover_inventory(discover_fn, args)
+    inv = _discover_inventory(discover_fn)
     prefs = frozenset(inv.preferences.keys()) if args.all_prefs else frozenset(args.pref)
     pkgs = frozenset(args.program)
     aur = frozenset(args.aur)
@@ -166,7 +165,7 @@ def _cmd_diff(args, _discover, _dest, _stdin, out, _err):
 def _cmd_recapture(args, discover_fn, _dest, stdin, out, _err):
     path = Path(args.preset)
     prev_doc, prev_raw = storage.load_raw(path)
-    inv = _discover_inventory(discover_fn, args)
+    inv = _discover_inventory(discover_fn)
     base_sel, missing = services.selection_from_preset(inv, prev_doc)
     for note in missing:
         print(f"Aviso: {note}", file=out)
@@ -394,7 +393,6 @@ def build_parser():
     p = sub.add_parser("diagnose", help="Diagnostica ambiente, preferências e pacotes.")
     p.add_argument("--list-packages", action="store_true", help="Lista pacotes inventariados.")
     p.add_argument("--reference", help="Preset de referência compatível para comparação.")
-    p.add_argument("--personal-images", action="store_true", help="Inclui imagens da pasta pessoal.")
     p.set_defaults(handler=_cmd_diagnose)
 
     p = sub.add_parser("capture", help="Captura preferências/programas e exporta novo preset.")
@@ -408,7 +406,6 @@ def build_parser():
     p.add_argument("--remove-pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--remove-program", action="append", default=[])
     p.add_argument("-y", "--yes", action="store_true", help="Confirma exportação sem prompt interativo.")
-    p.add_argument("--personal-images", action="store_true", help="Inclui imagens da pasta pessoal no preset.")
     p.set_defaults(handler=_cmd_capture)
 
     p = sub.add_parser("resolve", help="Compõe base -> variação e exibe o preset efetivo.")
@@ -437,7 +434,6 @@ def build_parser():
     p.add_argument("--remove-program", action="append", default=[])
     p.add_argument("-o", "--output", help="Exporta como novo arquivo em vez de atualizar o original.")
     p.add_argument("-y", "--yes", action="store_true", help="Confirma gravação após exibir diferenças.")
-    p.add_argument("--personal-images", action="store_true", help="Inclui imagens da pasta pessoal no preset.")
     p.set_defaults(handler=_cmd_recapture)
 
     p = sub.add_parser("history", help="Lista revisões locais no Git para um arquivo de preset.")

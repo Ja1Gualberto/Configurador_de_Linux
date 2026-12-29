@@ -411,11 +411,7 @@ class ImageSetting(Adapter):
         uri = self.current_uri()
         if not uri:
             return "default"
-        path = _local_image(uri)
-        if path.is_relative_to(self.context.home) and not path.is_relative_to(self.context.images):
-            if not self.context.personal:
-                raise Invalid("Imagem pessoal não incluída sem autorização explícita.")
-        return self.context.add_image(read_regular(path, MAX_IMAGE))
+        return self.context.add_image(read_regular(_local_image(uri), MAX_IMAGE))
 
     def read(self, desired):
         uri = self.current_uri()
@@ -503,9 +499,8 @@ IMAGE_ITEMS = frozenset({"login:lock_wallpaper", "login:screen"})
 
 
 class Context:
-    def __init__(self, config, images, run, *, personal=False, warnings=None):
+    def __init__(self, config, images, run, *, warnings=None):
         self.config, self.images, self.run = Path(config), Path(images), run
-        self.personal = personal
         self.home = Path.home()
         self.user_plasmoids = self.home / ".local/share/plasma/plasmoids"
         self.login_config = LOGIN_CONFIG

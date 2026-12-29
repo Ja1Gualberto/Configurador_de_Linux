@@ -105,7 +105,7 @@ def _screen_image(run, index):
     return image
 
 
-def wallpaper(run, screens, root, *, personal=False, warnings=None):
+def wallpaper(run, screens, root, *, warnings=None):
     """Capturar a imagem da primeira tela; na aplicação ela é replicada em todas."""
     if not 1 <= screens <= 8:
         raise Invalid("Papel de parede: número de telas não suportado.")
@@ -121,10 +121,7 @@ def wallpaper(run, screens, root, *, personal=False, warnings=None):
         path = Path(unquote(url.path))
         if ".." in path.parts or not path.is_absolute():
             raise Invalid("Caminho de imagem não suportado.")
-        if not path.is_relative_to(root):
-            if not personal:
-                raise Invalid("Papel de parede pessoal não incluído; marque a autorização para incluí-lo.")
-        elif path.is_dir():
+        if path.is_dir():  # pacote de papel de parede, do sistema ou do usuário
             choices = [p for p in (path / "contents/images").glob("*")
                        if p.suffix.lower() in (".png", ".jpg", ".jpeg")]
             if not choices:
@@ -141,7 +138,7 @@ def wallpaper(run, screens, root, *, personal=False, warnings=None):
         raise Invalid("Papel de parede excluído: plugin, caminho ou imagem fora da cobertura.") from None
 
 
-def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/share/wallpapers"), *, personal=False):
+def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/share/wallpapers")):
     try:
         inventory.preferences["colors"], _ = colors(run)
     except Invalid:
@@ -153,7 +150,7 @@ def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/shar
         except Invalid:
             inventory.warnings.append(f"{label}: valor ausente ou suspeito excluído.")
     try:
-        value, resources = wallpaper(run, screens, root, personal=personal, warnings=inventory.warnings)
+        value, resources = wallpaper(run, screens, root, warnings=inventory.warnings)
         inventory.preferences["wallpaper"] = value
         inventory.resources.update(resources)
     except Invalid as error:

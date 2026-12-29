@@ -84,7 +84,7 @@ class InventoryTests(unittest.TestCase):
                 patch.object(module_adapters, "discover_modules"), patch.object(services, "discover_live"), \
                 patch.object(os, "geteuid", return_value=1000):
             result = services.discover("old", "old-font", 1, "wayland")
-            prefs.assert_called_once_with(result, "new", "new-font", 1, personal=False)
+            prefs.assert_called_once_with(result, "new", "new-font", 1)
 
     def test_wallpaper_restricts_paths_and_removes_metadata(self):
         with TemporaryDirectory() as directory:

@@ -10,7 +10,7 @@ from .presets import image_digests, validate
 from .security import Invalid
 
 
-def discover(icons, font, screens, backend, *, reference=None, personal_images=False):
+def discover(icons, font, screens, backend, *, reference=None):
     if os.geteuid() == 0:
         raise Invalid("Abra o configurador como usuário comum.")
     result = Inventory(adapters.environment())
@@ -25,18 +25,18 @@ def discover(icons, font, screens, backend, *, reference=None, personal_images=F
     except (Invalid, KeyError):
         icons, font, screens = "", "", 0
         result.warnings.append("Estado efetivo do Qt indisponível; preferências dependentes foram excluídas.")
-    adapters.preferences(result, icons, font, screens, personal=personal_images)
+    adapters.preferences(result, icons, font, screens)
     module_adapters.discover_modules(result)
-    discover_live(result, personal_images)
+    discover_live(result)
     adapters.packages(result)
     references.compare_inventory(result, baseline=reference)
     return result
 
 
-def discover_live(inventory, personal_images):
+def discover_live(inventory):
     target = Destination()
     live.discover_live(inventory, live.Context(target.config, target.images, adapters.query,
-                                               personal=personal_images, warnings=inventory.warnings))
+                                               warnings=inventory.warnings))
 
 
 def _build_payload(inventory, selection):

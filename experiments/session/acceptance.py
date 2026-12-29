@@ -134,7 +134,7 @@ def session(dest, work):
             failures.append(key)
             print(f"FALHOU {key}: {str(error)[:900]}", flush=True)
     captured = work / "captured.json"
-    print(cli("capture", "-o", captured, "--all-prefs", "--personal-images", "--yes")[:300])
+    print(cli("capture", "-o", captured, "--all-prefs", "--yes")[:300])
     found = sorted(profiles.flatten_modules(storage.load(captured)))
     print("capturados:", [k for k in found if k in values or k.startswith(("audio", "login"))])
     print("FALHAS:", failures or "nenhuma")

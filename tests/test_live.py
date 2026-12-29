@@ -12,7 +12,7 @@ from PySide6.QtCore import QBuffer, QIODevice
 from PySide6.QtGui import QImage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from configurador_linux import application, live, package_bridge, profiles, services, storage, structured
+from configurador_linux import adapters, application, live, package_bridge, profiles, services, storage, structured
 from configurador_linux.core import Environment, Inventory, Selection
 from configurador_linux.images import clean_image
 from configurador_linux.kde_apply import Destination
@@ -185,18 +185,18 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.session.walls, ["", "", ""])
         self.assertFalse(login.exists())
 
-    def test_personal_images_need_authorization(self):
-        context = self.destination.live_context
-        context.home = self.root
+    def test_personal_images_travel_inside_the_preset(self):
         picture = self.root / "foto.png"
         picture.write_bytes(png(0x112233))
         (self.root / "config/kscreenlockerrc").write_text(
             f"[Greeter][Wallpaper][org.kde.image][General]\nImage={picture.as_uri()}\n")
         (self.root / "config/kscreenlockerrc").chmod(0o600)
-        with self.assertRaises(Invalid):
-            self.destination.live("login:lock_wallpaper").capture()
-        context.personal = True
+        context = self.destination.live_context
+        context.home = self.root
         self.assertIn(self.destination.live("login:lock_wallpaper").capture(), context.resources)
+        self.session.walls = [picture.as_uri()] * 3
+        value, assets = adapters.wallpaper(self.session.run, 3, self.root / "do-sistema")
+        self.assertEqual(set(assets), {value})
 
     def test_missing_devices_and_outputs_block(self):
         preset = self.preset({
