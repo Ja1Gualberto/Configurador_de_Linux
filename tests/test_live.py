@@ -402,7 +402,7 @@ class SelectionTests(unittest.TestCase):
         tree.refresh()
         big, small = tree.sections["Grande"], tree.sections["Pequena"]
         self.assertIsNotNone(big.data(0, Qt.ItemDataRole.CheckStateRole))
-        self.assertIsNone(small.data(0, Qt.ItemDataRole.CheckStateRole))
+        self.assertIsNotNone(small.data(0, Qt.ItemDataRole.CheckStateRole))
         big.setCheckState(0, checked)
         self.assertEqual([i.checkState(0) for i in tree.entries()], [checked] * 5 + [unchecked] * 2)
         self.assertEqual(tree.master.checkState(), Qt.CheckState.PartiallyChecked)

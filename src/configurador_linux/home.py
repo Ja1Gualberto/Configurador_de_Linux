@@ -155,8 +155,54 @@ QPushButton#primary { background: palette(highlight); color: palette(highlighted
 """
 
 
-def page_header(title, explanation, back, forward):
-    """Cabeçalho com voltar à esquerda, avançar à direita e a explicação da etapa. Os botões são (texto, ação)."""
+# Etapas de um preset novo. Exportar é a conclusão da revisão, não uma tela própria.
+FLOW = ("Diagnóstico", "Seleção", "Revisão e exportação")
+
+
+class StepBar(QWidget):
+    """Barra preenchida até a etapa atual, com o nome de cada etapa sob o seu trecho."""
+
+    def __init__(self, step):
+        super().__init__()
+        self.step = step  # contada a partir de 1
+        self.setMaximumWidth(620)
+        self.setStyleSheet(LOADING_STYLE)
+        self.setAccessibleName(f"Etapa {step} de {len(FLOW)}: {FLOW[step - 1]}")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, len(FLOW) * 100)
+        self.bar.setValue(step * 100)
+        self.bar.setTextVisible(False)
+        layout.addWidget(self.bar)
+        names = QHBoxLayout()
+        names.setSpacing(0)
+        layout.addLayout(names)
+        for number, name in enumerate(FLOW, 1):
+            label = _label(f"✓ {name}" if number < step else f"{number}. {name}",
+                           "current" if number == step else "")
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setEnabled(number <= step)
+            names.addWidget(label, 1)
+        self.animation = QPropertyAnimation(self.bar, b"value", self)
+        self.animation.setDuration(450)
+        self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def showEvent(self, event):
+        # Ao entrar na tela, o trecho da etapa atual se preenche.
+        self.animation.stop()
+        self.animation.setStartValue((self.step - 1) * 100)
+        self.animation.setEndValue(self.step * 100)
+        self.animation.start()
+        super().showEvent(event)
+
+
+def page_header(title, explanation, back, forward, step=0):
+    """Cabeçalho com voltar à esquerda, avançar à direita e a explicação da tela. Os botões são (texto, ação).
+
+    Com `step`, a barra de etapas ocupa o lugar do título.
+    """
     header = QWidget()
     header.setStyleSheet(HEADER_STYLE)
     layout = QVBoxLayout(header)
@@ -169,9 +215,14 @@ def page_header(title, explanation, back, forward):
         button.clicked.connect(slot)
         row.addWidget(button)
         if not name:
-            heading = _label(title, "title", wrap=True)
-            heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            row.addWidget(heading, 1)
+            if step:
+                row.addStretch(1)
+                row.addWidget(StepBar(step), 6)
+                row.addStretch(1)
+            else:
+                heading = _label(title, "title", wrap=True)
+                heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                row.addWidget(heading, 1)
     note = _label(explanation, wrap=True)
     note.setAlignment(Qt.AlignmentFlag.AlignCenter)
     layout.addWidget(note)

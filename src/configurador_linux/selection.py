@@ -6,7 +6,6 @@ from PySide6.QtWidgets import QCheckBox, QTreeWidget, QTreeWidgetItem
 CHECKED = Qt.CheckState.Checked
 UNCHECKED = Qt.CheckState.Unchecked
 PARTIAL = Qt.CheckState.PartiallyChecked
-GROUP_MINIMUM = 5  # a partir daqui a seção ganha sua própria caixa
 
 SECTIONS = {
     "kde": "Aparência", "login": "Aparência",
@@ -83,7 +82,7 @@ class SelectionTree(QTreeWidget):
             visible = list(self.entries(section, visible=True))
             shown += visible
             section.setText(0, f"{title} ({len(visible)})")
-            if section.childCount() >= GROUP_MINIMUM and visible:
+            if visible:
                 section.setCheckState(0, _state(visible))
         self.blockSignals(blocked)
         self.master.setText(f"Marcar os {len(shown)} itens filtrados" if self.query else

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from . import application, comparison, gallery, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .gui_packages import PackageWorkflow
-from .home import LoadingScreen, build_home, fade_over, fill_cards, page_header
+from .home import LoadingScreen, StepBar, build_home, fade_over, fill_cards, page_header
 from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
@@ -82,11 +82,11 @@ class Window(QMainWindow):
         selection = QVBoxLayout(selection_page)
         self.pages.addWidget(selection_page)
         selection.addWidget(page_header(
-            "Passo 2 de 3: escolha o que salvar",
+            "Escolha o que salvar",
             "Marque o que quer guardar no preset. Nada vem marcado e nada muda no computador. "
             "Na próxima tela você confere tudo antes de exportar.",
             ("← Voltar", lambda: self.pages.setCurrentIndex(0)),
-            ("Revisar seleção →", self.review)))
+            ("Revisar seleção →", self.review), step=2))
         self.selection_mode = QLabel("Modo: nova captura")
         selection.addWidget(self.selection_mode)
         self.filter = QLineEdit()
@@ -98,7 +98,9 @@ class Window(QMainWindow):
         selection.addWidget(self.tree.master)
         selection.addWidget(self.tree)
 
-        review = self.page("3. Revise o conteúdo que será exportado")
+        review = self.page("Revise o conteúdo que será exportado")
+        review.insertWidget(0, StepBar(3), 0, Qt.AlignmentFlag.AlignHCenter)
+        review.itemAt(0).widget().setMinimumWidth(560)
         self.preview = readonly()
         review.addWidget(self.preview)
         self.thumbnail = QLabel()
