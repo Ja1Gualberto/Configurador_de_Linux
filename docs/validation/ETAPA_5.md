@@ -25,11 +25,10 @@ Presets com esses itens usam o esquema v2. Cada arquivo alterado recebe backup.
 | Tela de login | imagem, somente plasmalogin | pede senha; exige o pacote nativo |
 | Papel de parede | imagem da primeira tela | **a mesma imagem em todas as telas** (até 8) |
 
-Imagens do sistema (`/usr/share/wallpapers`, inclusive pacotes como `Next`) são
-incluídas normalmente. Imagens da pasta pessoal só entram com autorização
-explícita (caixa no diagnóstico ou `--personal-images`), pois vão **dentro do
-arquivo do preset**: não publique esse arquivo se a imagem for privada. Os
-metadados (EXIF) são descartados; fotos grandes viram JPEG.
+Os papéis de parede vão sempre **dentro do arquivo do preset**, sejam do
+sistema ou da pasta do usuário: o preset leva a imagem consigo e não depende de
+arquivos externos. Quem receber o preset recebe a imagem. Os metadados (EXIF)
+são descartados; fotos grandes viram JPEG.
 
 A comparação com padrões usa apenas uma referência fornecida pelo usuário
 (`diagnose --reference` ou **Comparar com referência…**). Não há padrões

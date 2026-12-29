@@ -18,10 +18,10 @@ PYTHONPATH=src python -m configurador_linux
 ```
 
 1. Confira a distribuição, a sessão, as ferramentas e os avisos no diagnóstico.
-2. Selecione preferências (cores, fontes, papel de parede, painéis, monitores, áudio etc.) ou programas. Nenhum item começa marcado. Imagens da pasta pessoal exigem a caixa de autorização no diagnóstico. Para pacotes externos, confirme AUR somente se conhece a procedência.
+2. Selecione preferências (cores, fontes, papel de parede, painéis, monitores, áudio etc.) ou programas. Nenhum item começa marcado. O papel de parede selecionado vai dentro do preset. Para pacotes externos, confirme AUR somente se conhece a procedência.
 3. Revise os valores, os programas e a miniatura da imagem, quando houver. Confirme a revisão e escolha um **arquivo `.json` novo** para exportar.
 
-O preset contém apenas a seleção. Temas e fontes são referenciados pelo valor local; imagens estáticas do sistema (ou pessoais, se autorizadas) acompanham o manifesto. A ferramenta não publica o arquivo.
+O preset contém apenas a seleção. Temas e fontes são referenciados pelo valor local; as imagens de papel de parede selecionadas, do sistema ou do usuário, vão dentro do manifesto. A ferramenta não publica o arquivo.
 
 Para aplicar, use **Importar para aplicar…**, selecione preferências, gere a
 prévia e autorize individualmente as mudanças. O relatório indica o backup
@@ -69,4 +69,4 @@ pode gerar a prévia das preferências. Consulte os
 
 `experiments/gui/` contém a prova isolada da etapa 0; a interface do produto está em `src/configurador_linux/gui.py`.
 
-Presets pessoais, backups, logs, pacotes offline e imagens de VMs devem permanecer fora deste repositório. A aplicação não instalará o Linux nem fará backup geral de arquivos pessoais.
+Os presets mantidos junto do projeto ficam em [`presets/`](presets/), com as imagens de papel de parede dentro do próprio arquivo. Backups, logs, segredos, pacotes offline e imagens de VMs devem permanecer fora deste repositório. A aplicação não instalará o Linux nem fará backup geral de arquivos pessoais.
