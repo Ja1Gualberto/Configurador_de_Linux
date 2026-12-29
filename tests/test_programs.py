@@ -128,6 +128,41 @@ class ProtocolTests(unittest.TestCase):
                             self.assertEqual(received.read_text(), "")
 
 
+    def test_broker_takes_only_the_default_provider_and_still_compares_the_summary(self):
+        expected = (("extra", "demo", "1-1"),)
+        provider = ":: There are 2 providers available for libfoo:\n   1) a  2) b\n\nEnter a number (default=1): "
+        proceed = ":: Proceed with installation? [Y/n] "
+        group = ":: There are 2 members in group x:\nEnter a selection (default=all): "
+        replace = ":: Replace demo with core/other? [Y/n] "
+        cases = (((provider, provider), "Packages (1) demo-1-1", True, ["\n", "\n", "y\n"]),
+                 ((provider,), "Packages (1) demo-2-1", False, ["\n", ""]),
+                 ((provider, replace), "Packages (1) demo-1-1", False, ["\n", ""]),
+                 ((group,), "Packages (1) demo-1-1", False, [""]),
+                 (("Enter a number (default=1): ",), "Packages (1) demo-1-1", False, [""]))
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / "pacman"
+            received = Path(folder) / "received"
+            for questions, summary, succeeds, answers in cases:
+                with self.subTest(questions=questions, summary=summary):
+                    received.unlink(missing_ok=True)
+                    steps = [*questions, "\nresolving...\n\n" + summary + "\n" + proceed]
+                    fake.write_text(f"#!{sys.executable}\n"
+                                    "import sys\n"
+                                    f"for text in {steps!r}:\n"
+                                    "    print(text, end='', flush=True)\n"
+                                    "    line = sys.stdin.readline()\n"
+                                    f"    open({str(received)!r}, 'a').write(repr(line) + ' ')\n"
+                                    "    if not line: sys.exit(1)\n")
+                    fake.chmod(0o700)
+                    with patch.object(bridge, "PACMAN", str(fake)):
+                        if succeeds:
+                            bridge.confirm_pacman(("-Su",), expected)
+                        else:
+                            with self.assertRaises(bridge.Refused):
+                                bridge.confirm_pacman(("-Su",), expected)
+                    self.assertEqual(received.read_text().split(), [repr(value) for value in answers])
+
+
 class ServiceTests(unittest.TestCase):
     def setUp(self):
         self.dest = Mock()
@@ -140,7 +175,7 @@ class ServiceTests(unittest.TestCase):
             program("present", "unknown"), program("homonym", "aur-user-confirmed"),
         ]
         read = Mock(side_effect=["present 2-1\nsystem 1-1", "extra demo 2-1\nextra homonym 1-1",
-                                 "core system 2-1\nextra demo 2-1\nextra dep 1-1"])
+                                 "core system 2-1\nextra demo 2-1\nextra dep 1-1", "", ""])
         result = programs.make_plan(self.dest, preset(*items), {x["name"] for x in items},
                                     read, lambda _: True, lambda _: "/usr/bin/tool")
         self.assertEqual(result.targets, ("extra/demo",))
@@ -178,6 +213,8 @@ class ServiceTests(unittest.TestCase):
                 return "\n".join(["base 1-1", *(f"{name} 1-1" for name in sorted(done))])
             if args[1] == "-Sl":
                 return catalog
+            if args[1] in ("-Qi", "-Si"):
+                return ""
             targets = [value.split("/")[1] for value in args if value.startswith("extra/")]
             if "p007" in targets:  # conflito que impede o pacman de resolver o conjunto
                 raise Invalid("conflito")
@@ -195,6 +232,32 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(statuses["p007"], "bloqueado")
         self.assertEqual(sum(sizes), 449)
         self.assertTrue(all(size <= programs.BATCH for size in sizes) and len(sizes) >= 3, sizes)
+
+    def test_a_conflicting_program_is_blocked_and_the_rest_is_installed(self):
+        def info(name, provides="None", conflicts="None"):
+            return (f"Name            : {name}\nVersion         : 1-1\nProvides        : {provides}\n"
+                    f"Conflicts With  : {conflicts}\n")
+
+        def run(*args, **_):
+            if args[1] == "-Q":
+                return "kde-settings 1-1"
+            if args[1] == "-Sl":
+                return "extra demo 1-1\nextra gnome-settings 1-1\nextra outro 1-1"
+            if args[1] == "-Qi":
+                return info("kde-settings", "desktop-settings", "desktop-settings")
+            if args[1] == "-Si":
+                return "\n".join(info(t.split("/")[1], "desktop-settings", "desktop-settings")
+                                 if t.endswith("gnome-settings") else info(t.split("/")[1], conflicts="ausente")
+                                 for t in args[2:])
+            return "\n".join(f"extra {t.split('/')[1]} 1-1" for t in args if t.startswith("extra/"))
+
+        names = ("demo", "gnome-settings", "outro")
+        plan = programs.make_plan(self.dest, preset(*(program(n, "repository", "extra") for n in names)),
+                                  set(names), run, lambda _: True)
+        self.assertEqual(plan.targets, ("extra/demo", "extra/outro"))
+        blocked = [item for item in plan.items if item.status == "bloqueado"]
+        self.assertEqual([item.name for item in blocked], ["gnome-settings"])
+        self.assertIn("kde-settings", blocked[0].detail)
 
     def test_refusal_retains_partial_report_and_blocks_preferences(self):
         plan = programs.Plan((programs.Program("demo", "oficial", ""),), ("extra/demo",),

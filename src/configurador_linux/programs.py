@@ -11,7 +11,7 @@ import subprocess
 from tempfile import TemporaryDirectory, TemporaryFile
 from urllib.parse import urlsplit
 
-from . import adapters, package_bridge as bridge
+from . import adapters, conflicts, package_bridge as bridge
 from .core import Capabilities
 from .presets import validate
 from .security import Invalid, read_regular
@@ -83,46 +83,69 @@ def root_helper(mode):
 BATCH = 200  # limite de cada autorização no auxiliar administrativo
 
 
-def _resolve(targets, run):
-    """Transação prevista pelo pacman para o lote, ou None se ele não puder ser resolvido."""
+def _resolve(targets, run, checker):
+    """Transação prevista para o lote, ou None se o pacman não puder instalá-lo sem decisões."""
+    checker.last = None
     try:
         transaction = bridge.rows(run("pacman", "-Su", "--needed", "--print", "--print-format", "%r %n %v",
                                       *targets, timeout=100))
         bridge.official_request(targets, transaction)
     except (bridge.Refused, Invalid):
         return None
-    return transaction
+    checker.last = checker.find(transaction)
+    return None if checker.last else transaction
 
 
-def _resolvable(targets, run, budget):
-    """Separar por bisseção os alvos que impedem a resolução; devolve (bons, ruins)."""
+def _resolvable(base, targets, resolve, budget, explain):
+    """Somar a `base`, por bisseção, os alvos que se instalam juntos; devolve (bons, ruins)."""
     if budget[0] <= 0:
-        return [], list(targets)
+        return base, list(targets)
     budget[0] -= 1
-    if _resolve(tuple(targets), run) is not None:
-        return list(targets), []
+    if resolve(tuple(base + targets)) is not None:
+        return base + targets, []
     if len(targets) == 1:
-        return [], list(targets)
+        explain(targets[0])
+        return base, list(targets)
     half = len(targets) // 2
-    left, left_bad = _resolvable(targets[:half], run, budget)
-    right, right_bad = _resolvable(targets[half:], run, budget)
-    return left + right, left_bad + right_bad
+    base, left_bad = _resolvable(base, targets[:half], resolve, budget, explain)
+    base, right_bad = _resolvable(base, targets[half:], resolve, budget, explain)
+    return base, left_bad + right_bad
 
 
 def next_batch(pending, run):
     """Escolher o próximo lote instalável; pacotes problemáticos não travam os demais."""
-    remaining, problems = list(pending), set()
+    remaining, problems, reasons = list(pending), {}, {}
+    checker = conflicts.Checker(run)
+
+    def resolve(targets):
+        return _resolve(targets, run, checker)
+
+    def explain(target):
+        if checker.last:
+            first, second = checker.last
+            reasons[target] = f"Conflito entre {first} e {second}; nada será removido automaticamente."
+
     budget = [80]  # consultas ao pacman reservadas para isolar problemas
     while remaining:
         batch = tuple(remaining[:BATCH])
-        transaction = _resolve(batch, run)
-        if transaction is None:
-            good, bad = _resolvable(batch, run, budget)
-            problems.update(bad)
-            batch = tuple(good)
-            transaction = _resolve(batch, run) if batch else None
+        transaction = resolve(batch)
+        while transaction is None and checker.last:
+            # O conflito já nomeia os pacotes: retirar o alvo culpado evita a bisseção.
+            culprits = [target for target in batch if target.partition("/")[2] in checker.last]
+            if not culprits:
+                break
+            explain(culprits[-1])
+            problems[culprits[-1]] = reasons[culprits[-1]]
+            batch = tuple(target for target in batch if target != culprits[-1])
+            transaction = resolve(batch) if batch else None
+        if transaction is None and batch:
+            good, bad = _resolvable([], list(batch), resolve, budget, explain)
+            batch = tuple(sorted(good))
+            transaction = resolve(batch) if batch else None
             if transaction is None:
-                problems.update(batch)
+                bad = [target for target in remaining[:BATCH] if target not in problems]
+            problems.update((target, reasons.get(target, "Pacman não resolveu este pacote com as bases locais."))
+                            for target in bad)
         if transaction is not None:
             return batch, transaction, problems
         remaining = [target for target in remaining if target not in problems]
@@ -182,7 +205,7 @@ def make_plan(destination, doc, selected, run=adapters.query, helper=root_helper
         if item.status != "oficial" or item.target in targets:
             continue
         if item.target in problems:
-            items[index] = Program(item.name, "bloqueado", "Pacman não resolveu este pacote com as bases locais.")
+            items[index] = Program(item.name, "bloqueado", problems[item.target])
         else:
             waiting.append(item.name)
             items[index] = Program(item.name, "próximo lote", "Será oferecido depois que este lote for instalado.")

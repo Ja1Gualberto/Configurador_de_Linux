@@ -42,8 +42,10 @@ Origem desconhecida ou externa não é promovida a AUR pelo configurador.
   pertencente a root aceita dados limitados por um protocolo fechado, não
   argumentos ou comandos arbitrários. Ele reconfere o lote e compara
   o resumo real do pacman já sob a trava do gerenciador antes de confirmar.
-  Perguntas inesperadas (troca de pacote, remoção, chave ou provedor)
-  não recebem aprovação. A configuração, as assinaturas e os hooks do
+  A única pergunta respondida além da confirmação final é a escolha de
+  provedor nos repositórios, sempre com a opção padrão do pacman, e o
+  resumo ainda precisa ser idêntico ao autorizado. Perguntas sobre troca de
+  pacote, remoção, conflito, chave ou grupo não recebem aprovação. A configuração, as assinaturas e os hooks do
   pacman permanecem sob controle da distribuição.
 - `yay` é usado para obter o commit da receita; não se chama `yay -S`.
   A revisão não executa o `PKGBUILD`. A construção usa uma cópia dos bytes

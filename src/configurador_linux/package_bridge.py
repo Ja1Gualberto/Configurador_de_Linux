@@ -121,14 +121,26 @@ def shown_packages(output, expected, local=False):
     return False
 
 
+PROVIDER_PROMPT = b"Enter a number (default=1): "
+PROVIDERS = re.compile(rb":: There are \d+ providers available for ")
+DECISION = re.compile(rb"\[(?:Y/n|y/N)\] |Enter (?:a number|a selection)")
+MAX_PROVIDERS = 100
+
+
 def confirm_pacman(args, expected, local=False):
-    """Nunca responder outras perguntas nem interromper uma instalação iniciada."""
+    """Responder só à confirmação final e, nos repositórios, à escolha de provedor.
+
+    A escolha é sempre a padrão do pacman, a mesma da prévia; o resumo efetivo
+    ainda precisa ser idêntico ao autorizado. Nunca responder outras perguntas
+    nem interromper uma instalação iniciada.
+    """
     prompt = b":: Proceed with installation? [Y/n] "
     with subprocess.Popen([PACMAN, "--color", "never", "--noprogressbar", *args],
                           cwd="/", env=ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT) as process:
         output = bytearray()
         approved = False
+        answered = providers = 0  # fim da última pergunta de provedor respondida
         deadline = time.monotonic() + 150
         try:
             while True:
@@ -141,19 +153,24 @@ def confirm_pacman(args, expected, local=False):
                     continue
                 output.extend(chunk)
                 check(len(output) <= 2 * MAX_HEADER, "Resumo do pacman acima do limite.")
-                if output.endswith(prompt):
+                pending = bytes(output[answered:])
+                if (not local and providers < MAX_PROVIDERS and pending.endswith(PROVIDER_PROMPT)
+                        and PROVIDERS.search(pending) and not DECISION.search(pending[:-len(PROVIDER_PROMPT)])):
+                    process.stdin.write(b"\n")
+                    process.stdin.flush()
+                    answered, providers = len(output), providers + 1
+                elif output.endswith(prompt):
                     check(shown_packages(output.decode("utf-8", "replace"), expected, local),
                           "O resumo efetivo de instalação diverge da prévia; nenhuma confirmação foi enviada.")
                     # Se uma pergunta anterior apareceu, recusar mesmo quando
                     # a seleção por padrão resultaria no mesmo conjunto.
-                    check(not re.search(rb"\[(?:Y/n|y/N)\] |Enter (?:a number|a selection)",
-                                        output[:-len(prompt)]), "Pacman pediu uma decisão não autorizada.")
+                    check(not DECISION.search(pending[:-len(prompt)]), "Pacman pediu uma decisão não autorizada.")
                     process.stdin.write(b"y\n")
                     process.stdin.flush()
                     approved = True
                     process.stdin.close()
-                elif output.endswith((b"[Y/n] ", b"[y/N] ")) or re.search(
-                    rb"Enter (?:a number|a selection) \([^\n]+\): $", output
+                elif pending.endswith((b"[Y/n] ", b"[y/N] ")) or re.search(
+                    rb"Enter (?:a number|a selection) \([^\n]+\): $", pending
                 ):
                     raise Refused("Pacman pediu substituição, chave ou outra decisão não autorizada.")
             check(approved and process.wait() == 0,
