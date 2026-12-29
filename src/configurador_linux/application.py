@@ -120,9 +120,10 @@ def plan(destination, preset, selected):
                                         "Imagem, plugin, número de telas ou configuração do Plasma não suportados.")
     live_states, images = {}, {}
     for item_id in sorted(selected & LIVE.keys()):
-        value = prefs[item_id]
+        value, note = prefs[item_id], ""
         try:
             adapter = destination.live(item_id)
+            value, note = adapter.adapt(value)
             current, problem = adapter.read(value)
             if not problem and current != value:
                 live_states[item_id] = adapter.snapshot()
@@ -132,7 +133,8 @@ def plan(destination, preset, selected):
             current, problem = "", "Serviço ausente ou estado local não verificável."
         status = "bloqueado" if problem else "já conforme" if current == value else "decisão"
         items[item_id] = Change(item_id, current, value, status,
-                                problem or (LIVE_NOTICES.get(item_id, "") if status == "decisão" else ""))
+                                problem or (" ".join(filter(None, (note, LIVE_NOTICES.get(item_id, ""))))
+                                            if status == "decisão" else note))
     extended_req = {k: prefs[k] for k in sorted(selected - GLOBALS - {"wallpaper"} - LIVE.keys())}
     if extended_req:
         try:

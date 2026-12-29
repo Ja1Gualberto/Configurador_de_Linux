@@ -42,6 +42,8 @@ embutidos: faltam instalações limpas registradas que os sustentem.
 - A exibição da barra de menus do Konsole fica de fora (sem chave estável).
 - VS Code: `settings.json` com comentários ou vírgulas finais é lido, mas nunca
   reescrito. Extensões são apenas conferidas, sem download.
+- Painéis de telas que não existem no destino ficam de fora, com aviso na
+  prévia; se nenhum sobrar, vão para a primeira tela.
 - Widgets de terceiros não são transportados, e os ajustes de widgets fora da
   tabela acima voltam ao padrão. A restauração recria os painéis anteriores
   com a mesma regra: ajustes fora da lista se perdem.

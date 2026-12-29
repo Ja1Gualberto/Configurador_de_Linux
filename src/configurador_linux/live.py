@@ -119,6 +119,10 @@ class Adapter:
     def capture(self):
         raise NotImplementedError
 
+    def adapt(self, desired):
+        """Ajustar o valor do preset ao que este destino comporta; devolve (valor, aviso)."""
+        return desired, ""
+
     def read(self, desired):
         return self.capture(), ""
 
@@ -170,6 +174,18 @@ class Panels(Shell):
                 kept.append(widget)
             panel["widgets"] = kept
         return structured.canonical("panels", structured.encode(panels))
+
+    def adapt(self, desired):
+        panels = json.loads(desired)
+        screens = self.evaluate("print(JSON.stringify(screenCount));")
+        kept = [panel for panel in panels if panel["screen"] < screens]
+        if len(kept) == len(panels):
+            return desired, ""
+        if not kept:
+            return structured.canonical("panels", structured.encode([{**p, "screen": 0} for p in panels])), \
+                "Os painéis eram de telas que não existem aqui; serão colocados na primeira."
+        return structured.canonical("panels", structured.encode(kept)), \
+            f"{len(panels) - len(kept)} painel(is) de telas que não existem aqui ficam de fora."
 
     def apply(self, desired, images):
         data = json.loads(structured.canonical("panels", desired))

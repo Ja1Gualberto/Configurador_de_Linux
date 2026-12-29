@@ -82,6 +82,8 @@ class Session:
             return ""
         if "evaluateScript" in args:
             script = args[-1]
+            if "JSON.stringify(screenCount)" in script:
+                return json.dumps({"data": [json.dumps(len(self.walls))]})
             if "var DATA = " in script:
                 data = json.loads(script.split("var DATA = ", 1)[1].split(";\n", 1)[0])
                 self.panels = data
@@ -150,6 +152,18 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.session.panels, original)
         self.assertEqual((self.session.mode, self.session.sink["mute"]), ("1", False))
         self.assertFalse((self.root / "config/kwinrulesrc").exists())
+
+    def test_panels_of_missing_screens_are_left_out_instead_of_stacked(self):
+        self.session.walls = [""]
+        wanted = [PANEL, {**PANEL, "screen": 1}]
+        preset = self.preset({"shell:panels": structured.encode(wanted)})
+        plan = application.plan(self.destination, preset, {"shell:panels"})
+        self.assertIn("1 painel(is)", plan.items[0].detail)
+        report = application.execute(self.destination, plan, frozenset({"shell:panels"}))
+        self.assertEqual(report.items[0].status, "concluído", report)
+        self.assertEqual([panel["screen"] for panel in self.session.panels], [0])
+        alone = self.destination.live("shell:panels").adapt(structured.encode([{**PANEL, "screen": 2}]))
+        self.assertEqual([panel["screen"] for panel in json.loads(alone[0])], [0])
 
     def test_window_rules_keep_rules_of_destination(self):
         rules = self.root / "config/kwinrulesrc"
