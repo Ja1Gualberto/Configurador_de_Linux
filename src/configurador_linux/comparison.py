@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from . import profiles, services
-from .module_specs import ALL_LABELS
+from .module_specs import ALL_LABELS, display_value
 from .presets import validate
 
 
@@ -29,9 +29,9 @@ class PresetDiff:
 def _pref_display(key, value):
     if value is None:
         return ""
-    if key == "wallpaper":
-        return "Padrão do Plasma" if value == "default" else f"Imagem ({value[:12]}…)"
-    return value
+    if value == "default" and (key == "wallpaper" or key.startswith("login:")):
+        return "Padrão do Plasma"
+    return display_value(key, value)
 
 
 def _program_display(item):

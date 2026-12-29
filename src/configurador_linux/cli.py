@@ -8,8 +8,9 @@ import sys
 from . import application, comparison, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .kde_apply import Destination
+from .live import ADAPTERS as LIVE
 from .module_adapters import MANAGED_FILES
-from .module_specs import ALL_LABELS, split_item_id
+from .module_specs import ALL_LABELS, display_value, split_item_id
 from .security import Invalid
 
 
@@ -35,9 +36,10 @@ def _confirm(prompt, auto_yes, stdin, out):
     return answer in {"s", "sim", "y", "yes"}
 
 
-def _discover_inventory(discover_fn):
+def _discover_inventory(discover_fn, args=None):
     backend = os.getenv("XDG_SESSION_TYPE", "")
-    return discover_fn("", "", 0, backend)
+    options = {"personal_images": True} if getattr(args, "personal_images", False) else {}
+    return discover_fn("", "", 0, backend, **options)
 
 
 def _select_from_resolved(resolved, prefs_arg, all_prefs, pkgs_arg, all_pkgs):
@@ -66,7 +68,7 @@ def _select_from_resolved(resolved, prefs_arg, all_prefs, pkgs_arg, all_pkgs):
 
 
 def _cmd_diagnose(args, discover_fn, _dest, _stdin, out, _err):
-    inv = _discover_inventory(discover_fn)
+    inv = _discover_inventory(discover_fn, args)
     if args.reference:
         ref_doc = storage.load_resolved(Path(args.reference)).effective
         baseline = references.from_preset(ref_doc, name=f"Referência ({Path(args.reference).name})")
@@ -87,7 +89,7 @@ def _cmd_diagnose(args, discover_fn, _dest, _stdin, out, _err):
             else " [igual ao padrão]" if ref_st == "igual_referencia"
             else " [sem referência]"
         )
-        print(f"  [{mod}] {key} ({ALL_LABELS.get(key, key)}): {value}{ref_note}", file=out)
+        print(f"  [{mod}] {key} ({ALL_LABELS.get(key, key)}): {display_value(key, value)}{ref_note}", file=out)
     if args.list_packages:
         for name, pkg in sorted(inv.packages.items()):
             print(f"  [pkg] {name} {pkg.version} ({pkg.repository or pkg.origin})", file=out)
@@ -97,7 +99,7 @@ def _cmd_diagnose(args, discover_fn, _dest, _stdin, out, _err):
 
 
 def _cmd_capture(args, discover_fn, _dest, stdin, out, _err):
-    inv = _discover_inventory(discover_fn)
+    inv = _discover_inventory(discover_fn, args)
     prefs = frozenset(inv.preferences.keys()) if args.all_prefs else frozenset(args.pref)
     pkgs = frozenset(args.program)
     aur = frozenset(args.aur)
@@ -164,7 +166,7 @@ def _cmd_diff(args, _discover, _dest, _stdin, out, _err):
 def _cmd_recapture(args, discover_fn, _dest, stdin, out, _err):
     path = Path(args.preset)
     prev_doc, prev_raw = storage.load_raw(path)
-    inv = _discover_inventory(discover_fn)
+    inv = _discover_inventory(discover_fn, args)
     base_sel, missing = services.selection_from_preset(inv, prev_doc)
     for note in missing:
         print(f"Aviso: {note}", file=out)
@@ -230,7 +232,8 @@ def _print_preference_plan(proposal, out):
         mod = "kde" if ":" not in item.key else item.key.split(":", 1)[0]
         detail = f" — {item.detail}" if item.detail else ""
         print(f"  [{mod}] {ALL_LABELS.get(item.key, item.key)}: {item.status} "
-              f"({item.current or '-'} -> {item.desired or '-'}){detail}", file=out)
+              f"({display_value(item.key, item.current) or '-'} -> "
+              f"{display_value(item.key, item.desired) or '-'}){detail}", file=out)
     for warning in proposal.warnings:
         print(f"Aviso: {warning}", file=out)
 
@@ -391,6 +394,7 @@ def build_parser():
     p = sub.add_parser("diagnose", help="Diagnostica ambiente, preferências e pacotes.")
     p.add_argument("--list-packages", action="store_true", help="Lista pacotes inventariados.")
     p.add_argument("--reference", help="Preset de referência compatível para comparação.")
+    p.add_argument("--personal-images", action="store_true", help="Inclui imagens da pasta pessoal.")
     p.set_defaults(handler=_cmd_diagnose)
 
     p = sub.add_parser("capture", help="Captura preferências/programas e exporta novo preset.")
@@ -404,6 +408,7 @@ def build_parser():
     p.add_argument("--remove-pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--remove-program", action="append", default=[])
     p.add_argument("-y", "--yes", action="store_true", help="Confirma exportação sem prompt interativo.")
+    p.add_argument("--personal-images", action="store_true", help="Inclui imagens da pasta pessoal no preset.")
     p.set_defaults(handler=_cmd_capture)
 
     p = sub.add_parser("resolve", help="Compõe base -> variação e exibe o preset efetivo.")
@@ -432,6 +437,7 @@ def build_parser():
     p.add_argument("--remove-program", action="append", default=[])
     p.add_argument("-o", "--output", help="Exporta como novo arquivo em vez de atualizar o original.")
     p.add_argument("-y", "--yes", action="store_true", help="Confirma gravação após exibir diferenças.")
+    p.add_argument("--personal-images", action="store_true", help="Inclui imagens da pasta pessoal no preset.")
     p.set_defaults(handler=_cmd_recapture)
 
     p = sub.add_parser("history", help="Lista revisões locais no Git para um arquivo de preset.")
@@ -477,7 +483,7 @@ def build_parser():
 
     p = sub.add_parser("restore", help="Prévia e restauração de backup privado.")
     p.add_argument("backup_id")
-    restore_choices = tuple(sorted({"kdeglobals", "wallpaper"} | MANAGED_FILES))
+    restore_choices = tuple(sorted({"kdeglobals", "wallpaper"} | MANAGED_FILES | LIVE.keys()))
     p.add_argument("--item", action="append", default=[], choices=restore_choices)
     p.add_argument("--replace-conflicts", action="store_true")
     p.add_argument("-y", "--yes", action="store_true")

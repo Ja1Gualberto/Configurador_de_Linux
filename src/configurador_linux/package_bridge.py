@@ -1,7 +1,8 @@
 #!/usr/bin/python -I
-"""Protocolo fechado das duas ações PolicyKit; somente biblioteca padrão."""
+"""Protocolo fechado das ações PolicyKit; somente biblioteca padrão."""
 
 from collections import Counter
+import configparser
 from contextlib import contextmanager
 import fcntl
 from hashlib import sha256
@@ -356,10 +357,97 @@ def install_aur(doc, stream, uid):
         confirm_pacman(("-U", "--needed", str(path)), (("local", name, version),), local=True)
 
 
+LOGIN_CONFIG = Path("/etc/plasmalogin.conf")
+LOGIN_STATE = Path("/var/lib/configurador-linux/login")
+LOGIN_GROUP = "Greeter][Wallpaper][org.kde.image][General"
+MAX_LOGIN_IMAGE = 12 * 1024 * 1024
+
+
+def _read_owned(path, limit):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as file:
+        info = os.fstat(fd)
+        check(stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o022
+              and info.st_size <= limit, "Arquivo de login do sistema com dono ou permissões inesperadas.")
+        return file.read(limit + 1)
+
+
+def _publish(path, data):
+    temp = path.with_name(path.name + ".configurador-tmp")
+    fd = os.open(temp, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as file:
+            file.write(data)
+            os.fchmod(file.fileno(), 0o644)
+            os.fsync(file.fileno())
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def install_login(doc, stream, config=LOGIN_CONFIG, state=LOGIN_STATE):
+    """Alterar apenas a imagem do plasmalogin, guardando o arquivo anterior."""
+    previous, absent = state / "previous.conf", state / "previous.absent"
+    for folder in (state.parent, state):
+        folder.mkdir(mode=0o755, exist_ok=True)
+        info = folder.lstat()
+        check(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o022,
+              "Diretório de estado do login inseguro.")
+        folder.chmod(0o755)
+    before = _read_owned(config, 256 * 1024)
+    if doc.get("action") == "restore":
+        check(set(doc) == {"version", "action"} and not stream.read(1))
+        if absent.exists():
+            config.unlink(missing_ok=True)
+        else:
+            saved = _read_owned(previous, 256 * 1024)
+            check(saved is not None, "Não há configuração de login anterior para restaurar.")
+            _publish(config, saved)
+        return
+    check(set(doc) == {"version", "action", "sha256", "size"} and doc["action"] == "set")
+    digest, size = token(doc["sha256"], DIGEST), doc["size"]
+    check(type(size) is int and 0 <= size <= MAX_LOGIN_IMAGE)
+    data = stream.read(size)
+    check(len(data) == size and not stream.read(1) and sha256(data).hexdigest() == digest,
+          "Imagem de login não corresponde à revisão.")
+    image = None
+    if size:
+        suffix = (".png" if data.startswith(b"\x89PNG\r\n\x1a\n") else
+                  ".jpg" if data.startswith(b"\xff\xd8\xff") else "")
+        check(suffix, "Formato de imagem de login não aceito.")
+        image = state / (digest + suffix)
+    parser = configparser.RawConfigParser(strict=False, delimiters=("=",), default_section="\0")
+    parser.optionxform = str
+    if before:
+        parser.read_string(before.decode("utf-8"))
+    if image:
+        for section, key, value in (("Greeter", "WallpaperPluginId", "org.kde.image"),
+                                    (LOGIN_GROUP, "Image", image.as_uri())):
+            if not parser.has_section(section):
+                parser.add_section(section)
+            parser.set(section, key, value)
+    elif parser.has_section(LOGIN_GROUP):
+        parser.remove_option(LOGIN_GROUP, "Image")
+    buffer = io.StringIO()
+    parser.write(buffer, space_around_delimiters=False)
+    if before is None:
+        previous.unlink(missing_ok=True)
+        _publish(absent, b"")
+    else:
+        absent.unlink(missing_ok=True)
+        _publish(previous, before)
+    if image:
+        _publish(image, data)
+    _publish(config, buffer.getvalue().encode("utf-8"))
+
+
 def main():
     try:
         mode = Path(sys.argv[0]).name
-        check(os.geteuid() == 0 and len(sys.argv) == 1 and mode in ("install-official", "install-aur")
+        check(os.geteuid() == 0 and len(sys.argv) == 1 and mode in ("install-official", "install-aur", "install-login")
               and Path(sys.argv[0]) == LIBEXEC / mode)
         uid = int(os.environ.get("PKEXEC_UID", "0"))
         check(uid > 0)
@@ -374,8 +462,10 @@ def main():
                       "O destino prioriza outro repositório ou ele não está disponível; gere nova prévia.")
                 check(sync_preview(targets) == expected, "As bases ou o sistema mudaram; gere nova prévia.")
                 confirm_pacman(("-Su", "--needed", *targets), expected)
-            else:
+            elif mode == "install-aur":
                 install_aur(doc, sys.stdin.buffer, uid)
+            else:
+                install_login(doc, sys.stdin.buffer)
     except Refused as error:
         print(json.dumps({"error": str(error)}))
         return 1

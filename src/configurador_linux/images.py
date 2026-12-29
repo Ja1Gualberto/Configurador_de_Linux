@@ -5,6 +5,8 @@ from PySide6.QtGui import QImage, QImageReader
 
 from .security import MAX_IMAGE, Invalid
 
+PNG_PREFERRED = 4 * 1024 * 1024
+
 
 def decode(data, thumbnail=False):
     fmt = b"png" if data.startswith(b"\x89PNG\r\n\x1a\n") else b"jpeg"
@@ -13,6 +15,7 @@ def decode(data, thumbnail=False):
     source.open(QIODevice.OpenModeFlag.ReadOnly)
     reader = QImageReader(source, fmt)
     reader.setAutoDetectImageFormat(False)
+    reader.setAutoTransform(True)  # fotos: aplicar a rotação antes de descartar o EXIF
     size = reader.size()
     if not size.isValid() or not 0 < size.width() * size.height() <= 32_000_000:
         raise Invalid("Imagem inválida ou grande demais para revisão.")
@@ -24,13 +27,28 @@ def decode(data, thumbnail=False):
     return image
 
 
-def clean_png(data):
+def clean_png(data, fmt="PNG", quality=-1):
     original = decode(data).convertToFormat(QImage.Format.Format_RGBA8888)
     # Novo descritor sobre os pixels: não herdar comentários, EXIF ou perfis.
     clean = QImage(original.constBits(), original.width(), original.height(),
                    original.bytesPerLine(), original.format())
     out = QBuffer()
     out.open(QIODevice.OpenModeFlag.WriteOnly)
-    if not clean.save(out, "PNG") or out.size() > MAX_IMAGE:
+    if not clean.save(out, fmt, quality) or out.size() > MAX_IMAGE:
         raise Invalid("Recurso normalizado acima do limite.")
     return bytes(out.data())
+
+
+def clean_image(data):
+    """PNG sem metadados; fotos grandes viram JPEG novo para caber no manifesto."""
+    try:
+        png = clean_png(data)
+        if len(png) <= PNG_PREFERRED:
+            return png, "image/png"
+    except Invalid:
+        pass
+    return clean_png(data, "JPEG", 92), "image/jpeg"
+
+
+def image_extension(data):
+    return ".png" if data.startswith(b"\x89PNG") else ".jpg"

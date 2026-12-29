@@ -22,7 +22,16 @@ def keys(obj, fields):
 def image_type(data):
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
-    raise Invalid("Recurso do manifesto não reconhecido como PNG normalizado.")
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    raise Invalid("Recurso do manifesto não reconhecido como PNG ou JPEG normalizado.")
+
+
+def image_digests(modules):
+    """Digests de imagens referenciados pelos módulos selecionados."""
+    values = [modules.get("kde", {}).get("wallpaper")]
+    values += [modules.get("login", {}).get(key) for key in ("screen", "lock_wallpaper")]
+    return {value for value in values if value and value != "default"}
 
 
 def _validate_environment(env):
@@ -43,7 +52,6 @@ def _validate_modules_and_resources(modules, assets, *, allow_extended=False):
     require(isinstance(assets, dict))
     wallpaper = prefs.get("wallpaper", "default")
     text(wallpaper, r"default|[0-9a-f]{64}")
-    require(set(assets) == (set() if wallpaper == "default" else {wallpaper}))
     for key, value in prefs.items():
         if key != "wallpaper":
             validate_field("kde", key, value)
@@ -56,6 +64,7 @@ def _validate_modules_and_resources(modules, assets, *, allow_extended=False):
             validate_field(mod_name, key, value)
         if mod_values:
             has_any = True
+    require(set(assets) == image_digests(modules))
     for digest, asset in assets.items():
         keys(asset, ("media_type", "base64"))
         encoded = asset["base64"]

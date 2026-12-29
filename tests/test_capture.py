@@ -81,10 +81,10 @@ class InventoryTests(unittest.TestCase):
         with patch.object(adapters, "environment", return_value=fixture().environment), \
                 patch.object(adapters, "qt_state", return_value={"icons": "new", "font": "new-font", "screens": 1}), \
                 patch.object(adapters, "preferences") as prefs, patch.object(adapters, "packages"), \
-                patch.object(module_adapters, "discover_modules"), \
+                patch.object(module_adapters, "discover_modules"), patch.object(services, "discover_live"), \
                 patch.object(os, "geteuid", return_value=1000):
             result = services.discover("old", "old-font", 1, "wayland")
-            prefs.assert_called_once_with(result, "new", "new-font", 1)
+            prefs.assert_called_once_with(result, "new", "new-font", 1, personal=False)
 
     def test_wallpaper_restricts_paths_and_removes_metadata(self):
         with TemporaryDirectory() as directory:
@@ -114,7 +114,7 @@ class InventoryTests(unittest.TestCase):
                 with self.subTest(url=url), self.assertRaises(Invalid):
                     adapters.wallpaper(lambda *a: bus(url), 1, root)
             with self.assertRaises(Invalid):
-                adapters.wallpaper(lambda *a: bus(path.as_uri()), 2, root)
+                adapters.wallpaper(lambda *a: bus(path.as_uri()), 9, root)
 
 
 class PresetTests(unittest.TestCase):

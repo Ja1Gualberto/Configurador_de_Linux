@@ -1,7 +1,7 @@
 # Empacotamento e integrações
 
 O [`PKGBUILD`](../PKGBUILD) na raiz constrói o pacote nativo a partir de um
-checkout revisado. Ele inclui o lançador desktop e duas ações PolicyKit
+checkout revisado. Ele inclui o lançador desktop e três ações PolicyKit (pacotes oficiais, AUR e imagem da tela de login)
 restritas aos auxiliares instalados em `/usr/lib/configurador-linux/`. O
 [wheel Python](../src/README.md) sozinho não instala essas integrações.
 
@@ -17,8 +17,8 @@ Em uma máquina em que se deseja instalar o produto, revise o pacote e então
 autorize explicitamente a instalação nativa:
 
 ```bash
-pacman -Qlp ./configurador-linux-1.0.0-1-any.pkg.tar.zst
-sudo pacman -U ./configurador-linux-1.0.0-1-any.pkg.tar.zst
+pacman -Qlp ./configurador-linux-1.1.0-1-any.pkg.tar.zst
+sudo pacman -U ./configurador-linux-1.1.0-1-any.pkg.tar.zst
 ```
 
 O formato de compressão é o configurado no `makepkg`; os comandos consideram

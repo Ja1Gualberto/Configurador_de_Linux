@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "configurador-linux"
-version = "1.0.0"
+version = "1.1.0"
 description = "Presets de preferências KDE e programas em Arch Linux e CachyOS"
 requires-python = ">=3.11"
 dependencies = ["PySide6>=6.6,<7"]

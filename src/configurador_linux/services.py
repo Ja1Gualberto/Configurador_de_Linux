@@ -3,13 +3,14 @@
 from dataclasses import asdict
 import os
 
-from . import adapters, module_adapters, profiles, references
+from . import adapters, live, module_adapters, profiles, references
 from .core import Inventory, Selection
-from .presets import validate
+from .kde_apply import Destination
+from .presets import image_digests, validate
 from .security import Invalid
 
 
-def discover(icons, font, screens, backend, *, reference=None):
+def discover(icons, font, screens, backend, *, reference=None, personal_images=False):
     if os.geteuid() == 0:
         raise Invalid("Abra o configurador como usuário comum.")
     result = Inventory(adapters.environment())
@@ -24,11 +25,18 @@ def discover(icons, font, screens, backend, *, reference=None):
     except (Invalid, KeyError):
         icons, font, screens = "", "", 0
         result.warnings.append("Estado efetivo do Qt indisponível; preferências dependentes foram excluídas.")
-    adapters.preferences(result, icons, font, screens)
+    adapters.preferences(result, icons, font, screens, personal=personal_images)
     module_adapters.discover_modules(result)
+    discover_live(result, personal_images)
     adapters.packages(result)
     references.compare_inventory(result, baseline=reference)
     return result
+
+
+def discover_live(inventory, personal_images):
+    target = Destination()
+    live.discover_live(inventory, live.Context(target.config, target.images, adapters.query,
+                                               personal=personal_images, warnings=inventory.warnings))
 
 
 def _build_payload(inventory, selection):
@@ -46,8 +54,8 @@ def _build_payload(inventory, selection):
                 raise Invalid("Somente um pacote externo pode receber confirmação de origem AUR.")
             item["origin"] = "aur-user-confirmed"
         programs.append(item)
-    wallpaper = modules.get("kde", {}).get("wallpaper")
-    resources = {k: v.copy() for k, v in inventory.resources.items() if k == wallpaper}
+    wanted = image_digests(modules)
+    resources = {k: v.copy() for k, v in inventory.resources.items() if k in wanted}
     return modules, programs, resources
 
 

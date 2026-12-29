@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 import re
 
+from . import structured
 from .core import LABELS as KDE_LABELS, Capabilities
 from .security import FONT, THEME, Invalid, text
 
@@ -32,6 +33,7 @@ class FieldSpec:
     min_int: int | None = None
     max_int: int | None = None
     is_list_of: str | None = None
+    kind: str = ""
 
     @property
     def item_id(self):
@@ -99,7 +101,33 @@ MODULE_SPECS = {
     ),
 }
 
+def _live(name, title, files, excluded, limitations):
+    return ModuleSpec(name, title, Capabilities(detect=True, capture=True, plan=True, apply=True, verify=True),
+                      files, excluded, limitations)
+
+
+MODULE_SPECS.update({spec.name: spec for spec in (
+    _live("shell", "Painéis e widgets", (), "Widgets de terceiros e configurações fora da lista.",
+          "Aplicar substitui todos os painéis; ajustes de widgets fora da lista voltam ao padrão."),
+    _live("windows", "Regras de janelas", ("kwinrulesrc",), "Chaves desconhecidas e texto suspeito.",
+          "Acrescenta ou substitui regras; não remove as do destino."),
+    _live("display", "Monitores", (), "Perfis de cor, HDR e VRR.",
+          "Exige os mesmos conectores e modos no destino."),
+    _live("audio", "Áudio", (), "Volume acima de 100%, perfis de placa e fluxos por aplicativo.",
+          "Exige o mesmo dispositivo no destino."),
+    _live("login", "Telas de login e bloqueio", ("kscreenlockerrc", "/etc/plasmalogin.conf"),
+          "Login automático, usuários e sessões.", "Login somente com plasmalogin e o pacote nativo."),
+)})
+
 FIELD_LIST = (
+    FieldSpec("shell", "panels", "Painéis e seus widgets", "", "", kind="panels"),
+    FieldSpec("shell", "desktop_widgets", "Widgets da área de trabalho", "", "", kind="desktop_widgets"),
+    FieldSpec("windows", "rules", "Regras de janelas", "", "kwinrulesrc", kind="rules"),
+    FieldSpec("display", "layout", "Disposição dos monitores", "", "", kind="layout"),
+    FieldSpec("audio", "output", "Saída de áudio padrão", "", "", kind="audio"),
+    FieldSpec("audio", "input", "Entrada de áudio padrão", "", "", kind="audio"),
+    FieldSpec("login", "screen", "Papel de parede da tela de login", r"default|[0-9a-f]{64}", ""),
+    FieldSpec("login", "lock_wallpaper", "Papel de parede da tela de bloqueio", r"default|[0-9a-f]{64}", ""),
     # Dolphin
     FieldSpec("dolphin", "show_full_path", "Dolphin: caminho completo na barra", BOOL_STR, "dolphinrc"),
     FieldSpec("dolphin", "show_full_path_in_titlebar", "Dolphin: caminho completo no título", BOOL_STR, "dolphinrc"),
@@ -175,6 +203,8 @@ def validate_field(module, key, value):
     spec = FIELDS_BY_MODULE.get(module, {}).get(key)
     if spec is None:
         raise Invalid("Preferência de módulo fora da cobertura suportada.")
+    if spec.kind:
+        return structured.canonical(spec.kind, value)
     if spec.is_list_of:
         if not isinstance(value, str) or not value or len(value) > 8192:
             raise Invalid("Lista de itens inválida.")
@@ -192,5 +222,11 @@ def validate_field(module, key, value):
     return checked
 
 
-def label_for(item_id):
-    return ALL_LABELS.get(item_id, item_id)
+def display_value(item_id, value):
+    """Valor curto para prévias e relatórios; imagens e estruturas não são despejadas."""
+    spec = FIELDS_BY_ID.get(item_id)
+    if spec and spec.kind and value:
+        return structured.summarize(spec.kind, value)
+    if len(value) == 64 and (item_id == "wallpaper" or item_id.startswith("login:")):
+        return f"Imagem ({value[:12]}…)"
+    return value

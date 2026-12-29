@@ -1,0 +1,288 @@
+"""Áreas da sessão com serviços simulados: nada é enviado ao Plasma, KScreen, áudio ou /etc."""
+
+import io
+import json
+from hashlib import sha256
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+from PySide6.QtCore import QBuffer, QIODevice
+from PySide6.QtGui import QImage
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from configurador_linux import application, live, package_bridge, profiles, services, storage, structured
+from configurador_linux.core import Environment, Inventory, Selection
+from configurador_linux.images import clean_image
+from configurador_linux.kde_apply import Destination
+from configurador_linux.module_specs import validate_field
+from configurador_linux.security import Invalid
+
+IDENTITY = {"distribution": "arch", "architecture": "x86_64", "desktop": "KDE",
+            "session": "wayland", "plasma": "6.8.3", "uid": 1000, "home": "/home/nova"}
+
+
+def png(color):
+    image = QImage(8, 8, QImage.Format.Format_RGB32)
+    image.fill(color)
+    out = QBuffer()
+    out.open(QIODevice.OpenModeFlag.WriteOnly)
+    image.save(out, "PNG")
+    return bytes(out.data())
+
+
+PANEL = {"screen": 0, "location": "top", "height": 40, "alignment": "center", "lengthMode": "fill",
+         "floating": False, "hiding": "none",
+         "widgets": [{"type": "org.kde.plasma.kickoff", "settings": {}},
+                     {"type": "org.kde.plasma.icontasks",
+                      "settings": {"launchers": "applications:org.kde.dolphin.desktop"}}]}
+LAYOUT = [{"name": "DP-1", "enabled": True, "mode": "1920x1080@60", "x": 0, "y": 0, "scale": 1.0,
+           "rotation": "none", "priority": 1}]
+
+
+class Session:
+    """Estado mínimo de uma sessão com três telas."""
+
+    def __init__(self):
+        self.panels = [{**PANEL, "location": "bottom", "widgets": []}]
+        self.walls = ["", "", ""]
+        self.mode = "1"
+        self.sink = {"name": "placa", "mute": False, "volume": {"front-left": {"value_percent": "30%"}}}
+        self.calls = []
+
+    def run(self, *args, overrides=None, timeout=15):
+        self.calls.append(args)
+        if args[0] == "pactl":
+            if args[1] == "get-default-sink":
+                return "placa"
+            if args[1] == "--format=json":
+                return json.dumps([self.sink])
+            if args[1] == "set-sink-volume":
+                self.sink["volume"] = {"front-left": {"value_percent": args[3]}}
+            if args[1] == "set-sink-mute":
+                self.sink["mute"] = args[3] == "1"
+            return ""
+        if args[0] == "kscreen-doctor":
+            if args[1] == "-j":
+                return json.dumps({"outputs": [{
+                    "name": "DP-1", "connected": True, "enabled": True, "pos": {"x": 0, "y": 0}, "scale": 1,
+                    "rotation": 1, "priority": 1, "currentModeId": self.mode,
+                    "modes": [{"id": "1", "name": "1280x720@60"}, {"id": "2", "name": "1920x1080@60"}]}]})
+            if "output.DP-1.mode.1920x1080@60" in args:
+                self.mode = "2"
+            elif "output.DP-1.mode.1280x720@60" in args:
+                self.mode = "1"
+            return ""
+        if args[0] == "kwriteconfig6":
+            path, value = Path(args[2]), args[-1]
+            keep = [] if "--delete" in args else [f"Image={value}"]
+            path.write_text("\n".join(["[Greeter][Wallpaper][org.kde.image][General]", *keep]) + "\n")
+            return ""
+        if "evaluateScript" in args:
+            script = args[-1]
+            if "var DATA = " in script:
+                data = json.loads(script.split("var DATA = ", 1)[1].split(";\n", 1)[0])
+                self.panels = data
+                return json.dumps({"data": ["[]"]})
+            return json.dumps({"data": [json.dumps(self.panels if "panels()" in script else [])]})
+        if "setWallpaper" in args:
+            self.walls[int(args[-1])] = args[-2]
+            return ""
+        if "wallpaper" in args:
+            image = self.walls[int(args[-1])]
+            return json.dumps({"data": [{"wallpaperPlugin": {"data": "org.kde.image"}, "DynamicMode": {"data": 0},
+                                         "Image": {"data": image}}]})
+        return ""
+
+
+class LiveTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        (self.root / "config").mkdir()
+        self.session = Session()
+        self.destination = Destination(self.root / "config", self.root / "data", self.root / "state",
+                                       run=self.session.run)
+        context = self.destination.live_context
+        context.settle = 0
+        context.login_config = self.root / "plasmalogin.conf"
+        context.user_plasmoids = self.root / "plasmoids"
+        context.helper = lambda mode: True
+        context.authorize = self.authorize
+        self.destination.identity = lambda: IDENTITY.copy()
+        self.destination.qt = lambda: {"screens": 3}
+
+    def authorize(self, mode, header, payload=b""):
+        self.assertEqual(mode, "login")
+        package_bridge.install_login({"version": 1, **header}, io.BytesIO(payload),
+                                     self.destination.live_context.login_config, self.root / "lib" / "login")
+
+    def preset(self, preferences, resources=None):
+        env = Environment("arch", "x86_64", "KDE", "wayland", "pessoa", "/home/pessoa", {}, "6.8.3")
+        inventory = Inventory(env, preferences, resources=resources or {})
+        return services.review(inventory, Selection(frozenset(preferences), frozenset()))
+
+    def cycle(self, preset):
+        keys = profiles.flatten_modules(preset)
+        plan = application.plan(self.destination, preset, keys)
+        approved = frozenset(item.key for item in plan.items if item.status == "decisão")
+        report = application.execute(self.destination, plan, approved)
+        self.assertEqual({item.status for item in report.items}, {"concluído"}, report)
+        again = application.plan(self.destination, preset, keys)
+        self.assertEqual({item.status for item in again.items}, {"já conforme"}, again)
+        recovery = application.recovery(self.destination, self.destination.backups.list()[0])
+        self.assertFalse(recovery.conflicts, recovery)
+        restored = application.restore(self.destination, recovery,
+                                       frozenset(i.key for i in recovery.items if i.status == "decisão"))
+        self.assertEqual({item.status for item in restored.items}, {"concluído"}, restored)
+
+    def test_session_areas_apply_repeat_and_restore(self):
+        original = json.loads(json.dumps(self.session.panels))
+        self.cycle(self.preset({
+            "shell:panels": structured.encode([PANEL]),
+            "display:layout": structured.encode(LAYOUT),
+            "audio:output": structured.encode({"device": "placa", "volume": 55, "muted": True}),
+            "windows:rules": structured.encode([{"id": "regra-1", "settings": {"wmclass": "kate", "above": "true"}}]),
+        }))
+        self.assertEqual(self.session.panels, original)
+        self.assertEqual((self.session.mode, self.session.sink["mute"]), ("1", False))
+        self.assertFalse((self.root / "config/kwinrulesrc").exists())
+
+    def test_window_rules_keep_rules_of_destination(self):
+        rules = self.root / "config/kwinrulesrc"
+        rules.write_text("[General]\ncount=1\nrules=local\n\n[local]\nwmclass=konsole\n")
+        rules.chmod(0o600)
+        adapter = self.destination.live("windows:rules")
+        adapter.apply(structured.encode([{"id": "nova", "settings": {"wmclass": "kate"}}]), {})
+        self.assertIn("rules=local,nova", rules.read_text())
+        self.assertIn("[local]", rules.read_text())
+
+    def test_window_rules_read_the_order_key_written_by_kwin(self):
+        rules = self.root / "config/kwinrulesrc"
+        rules.write_text("[General]\nOrder=nova\n\n[nova]\nwmclass=kate\n")
+        rules.chmod(0o600)
+        self.assertIn('"wmclass":"kate"', self.destination.live("windows:rules").capture())
+
+    def test_images_replicate_on_every_screen_and_reach_lock_and_login(self):
+        data, media_type = clean_image(png(0xff3366))
+        digest = sha256(data).hexdigest()
+        resources = {digest: {"media_type": media_type, "base64": __import__("base64").b64encode(data).decode()}}
+        preset = self.preset({"wallpaper": digest, "login:screen": digest, "login:lock_wallpaper": digest},
+                             resources)
+        keys = profiles.flatten_modules(preset)
+        plan = application.plan(self.destination, preset, keys)
+        report = application.execute(self.destination, plan, frozenset(keys))
+        self.assertEqual({item.status for item in report.items}, {"concluído"}, report)
+        self.assertEqual(len(set(self.session.walls)), 1)
+        self.assertTrue(self.session.walls[0].endswith(digest + ".png"))
+        login = self.root / "plasmalogin.conf"
+        self.assertIn(f"login/{digest}.png", login.read_text())
+        recovery = application.recovery(self.destination, self.destination.backups.list()[0])
+        restored = application.restore(self.destination, recovery, frozenset(i.key for i in recovery.items))
+        self.assertEqual({item.status for item in restored.items}, {"concluído"}, restored)
+        self.assertEqual(self.session.walls, ["", "", ""])
+        self.assertFalse(login.exists())
+
+    def test_personal_images_need_authorization(self):
+        context = self.destination.live_context
+        context.home = self.root
+        picture = self.root / "foto.png"
+        picture.write_bytes(png(0x112233))
+        (self.root / "config/kscreenlockerrc").write_text(
+            f"[Greeter][Wallpaper][org.kde.image][General]\nImage={picture.as_uri()}\n")
+        (self.root / "config/kscreenlockerrc").chmod(0o600)
+        with self.assertRaises(Invalid):
+            self.destination.live("login:lock_wallpaper").capture()
+        context.personal = True
+        self.assertIn(self.destination.live("login:lock_wallpaper").capture(), context.resources)
+
+    def test_missing_devices_and_outputs_block(self):
+        preset = self.preset({
+            "audio:output": structured.encode({"device": "ausente", "volume": 10, "muted": False}),
+            "display:layout": structured.encode([{**LAYOUT[0], "name": "HDMI-9"}]),
+        })
+        plan = application.plan(self.destination, preset, profiles.flatten_modules(preset))
+        self.assertEqual({item.status for item in plan.items}, {"bloqueado"})
+
+    def test_hostile_values_are_rejected(self):
+        hostile = [
+            ("shell", "panels", [{**PANEL, "location": "top\";evil()//"}]),
+            ("shell", "panels", [{**PANEL, "widgets": [{"type": "com.evil.widget", "settings": {}}]}]),
+            ("shell", "panels", [{**PANEL, "widgets": [{"type": "org.kde.plasma.icontasks",
+                                                        "settings": {"launchers": "file:///tmp/x"}}]}]),
+            ("windows", "rules", [{"id": "a", "settings": {"Exec": "rm"}}]),
+            ("display", "layout", [{**LAYOUT[0], "name": "DP-1 --evil"}]),
+            ("audio", "output", {"device": "placa", "volume": 150, "muted": False}),
+        ]
+        for module, key, value in hostile:
+            with self.assertRaises(Invalid, msg=value):
+                validate_field(module, key, structured.encode(value))
+
+    def test_login_helper_refuses_arbitrary_content_and_paths(self):
+        config, state = self.root / "plasmalogin.conf", self.root / "lib" / "login"
+        for header, payload in (
+            ({"action": "set", "sha256": sha256(b"texto").hexdigest(), "size": 5}, b"texto"),
+            ({"action": "set", "sha256": "0" * 64, "size": 3}, b"abc"),
+            ({"action": "set", "sha256": "0" * 64, "size": 0, "path": "/etc/passwd"}, b""),
+        ):
+            with self.assertRaises(package_bridge.Refused):
+                package_bridge.install_login({"version": 1, **header}, io.BytesIO(payload), config, state)
+        self.assertFalse(config.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class LargeImageTests(unittest.TestCase):
+    def test_large_photo_becomes_clean_jpeg_and_preset_accepts_it(self):
+        import random
+        random.seed(1)
+        side = 1600
+        noise = QImage(random.randbytes(side * side * 4), side, side, side * 4, QImage.Format.Format_RGB32)
+        out = QBuffer()
+        out.open(QIODevice.OpenModeFlag.WriteOnly)
+        noise.save(out, "PNG")
+        data, media_type = clean_image(bytes(out.data()))
+        self.assertEqual(media_type, "image/jpeg")
+        digest = sha256(data).hexdigest()
+        env = Environment("arch", "x86_64", "KDE", "wayland", "pessoa", "/home/pessoa", {}, "6.8.3")
+        inventory = Inventory(env, {"wallpaper": digest}, resources={
+            digest: {"media_type": media_type, "base64": __import__("base64").b64encode(data).decode()}})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "preset.json"
+            storage.export(path, services.review(inventory, Selection(frozenset({"wallpaper"}), frozenset())))
+            self.assertEqual(set(storage.load(path)["resources"]), {digest})
+
+
+class GuiTests(unittest.TestCase):
+    def test_new_areas_are_listed_reviewed_and_reimported(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+        from configurador_linux.gui import Window
+
+        app = QApplication.instance() or QApplication([])
+        data, media_type = clean_image(png(0x225588))
+        digest = sha256(data).hexdigest()
+        env = Environment("arch", "x86_64", "KDE", "wayland", "pessoa", "/home/pessoa", {}, "6.8.3")
+        inventory = Inventory(env, {"shell:panels": structured.encode([PANEL]), "login:screen": digest},
+                              resources={digest: {"media_type": media_type,
+                                                  "base64": __import__("base64").b64encode(data).decode()}})
+        with tempfile.TemporaryDirectory() as folder:
+            window = Window(discover=lambda *_: inventory,
+                            destination=Destination(Path(folder), Path(folder) / "d", Path(folder) / "s"))
+            try:
+                while window.task:
+                    app.processEvents()
+                for item in window.items():
+                    item.setCheckState(0, Qt.CheckState.Checked)
+                window.review()
+                self.assertEqual(set(profiles.flatten_modules(window.preset)), {"shell:panels", "login:screen"})
+                self.assertEqual(set(window.preset["resources"]), {digest})
+                window.show_import(window.preset)
+                self.assertEqual(window.apply_items.topLevelItemCount(), 2)
+                self.assertFalse(window.asset_preview.pixmap().isNull())
+            finally:
+                window.close()

@@ -14,8 +14,7 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 from .core import Capabilities, Environment, Package
-from .images import clean_png
-from .presets import image_type
+from .images import clean_image
 from .security import FONT, MAX_IMAGE, NAME, THEME, VERSION, Invalid, read_regular, text
 
 
@@ -95,32 +94,54 @@ def packages(inventory, run=query):
         inventory.warnings.append(f"{rejected} entrada(s) de pacote excluída(s) por formato suspeito.")
 
 
-def wallpaper(run, screens, root):
-    if screens != 1:
-        raise Invalid("Papel de parede: somente uma tela é suportada.")
+def _screen_image(run, index):
+    values = json.loads(run("busctl", "--user", "--json=short", "call", "org.kde.plasmashell",
+                            "/PlasmaShell", "org.kde.PlasmaShell", "wallpaper", "u", str(index)))["data"][0]
+    if values["wallpaperPlugin"]["data"] != "org.kde.image":
+        raise Invalid("Plugin de papel de parede não suportado.")
+    image = values["Image"]["data"]
+    if image == "" and values["ImageDefault"]["data"] == "":
+        return ""
+    return image
+
+
+def wallpaper(run, screens, root, *, personal=False, warnings=None):
+    """Capturar a imagem da primeira tela; na aplicação ela é replicada em todas."""
+    if not 1 <= screens <= 8:
+        raise Invalid("Papel de parede: número de telas não suportado.")
     try:
-        values = json.loads(run("busctl", "--user", "--json=short", "call", "org.kde.plasmashell",
-                                "/PlasmaShell", "org.kde.PlasmaShell", "wallpaper", "u", "0"))["data"][0]
-        if values["wallpaperPlugin"]["data"] != "org.kde.image":
-            raise Invalid("Plugin de papel de parede não suportado.")
-        image = values["Image"]["data"]
-        if image == "" and values["ImageDefault"]["data"] == "":
+        image = _screen_image(run, 0)
+        if warnings is not None and any(_screen_image(run, i) != image for i in range(1, screens)):
+            warnings.append("Telas com imagens diferentes: somente a da primeira foi capturada.")
+        if not image:
             return "default", {}
         url = urlsplit(image)
-        if url.scheme != "file" or url.netloc or url.query or url.fragment:
-            raise Invalid("Somente imagem local do sistema é suportada.")
+        if url.scheme not in ("", "file") or url.netloc or url.query or url.fragment:
+            raise Invalid("Somente imagem local é suportada.")
         path = Path(unquote(url.path))
-        if not path.is_relative_to(root) or path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
-            raise Invalid("Imagem pessoal ou formato não suportado.")
-        data = clean_png(read_regular(path, MAX_IMAGE))
+        if ".." in path.parts or not path.is_absolute():
+            raise Invalid("Caminho de imagem não suportado.")
+        if not path.is_relative_to(root):
+            if not personal:
+                raise Invalid("Papel de parede pessoal não incluído; marque a autorização para incluí-lo.")
+        elif path.is_dir():
+            choices = [p for p in (path / "contents/images").glob("*")
+                       if p.suffix.lower() in (".png", ".jpg", ".jpeg")]
+            if not choices:
+                raise Invalid("Pacote de papel de parede sem imagem reconhecida.")
+            path = max(choices, key=lambda p: p.stat().st_size)
+        if path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+            raise Invalid("Formato de imagem não suportado.")
+        data, media_type = clean_image(read_regular(path, MAX_IMAGE))
         digest = sha256(data).hexdigest()
-        return digest, {digest: {"media_type": image_type(data),
-                                 "base64": base64.b64encode(data).decode("ascii")}}
-    except (KeyError, IndexError, AttributeError, TypeError, ValueError, OSError):
+        return digest, {digest: {"media_type": media_type, "base64": base64.b64encode(data).decode("ascii")}}
+    except (KeyError, IndexError, AttributeError, TypeError, ValueError, OSError) as error:
+        if isinstance(error, Invalid):
+            raise
         raise Invalid("Papel de parede excluído: plugin, caminho ou imagem fora da cobertura.") from None
 
 
-def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/share/wallpapers")):
+def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/share/wallpapers"), *, personal=False):
     try:
         inventory.preferences["colors"], _ = colors(run)
     except Invalid:
@@ -132,7 +153,7 @@ def preferences(inventory, icons, font, screens, run=query, root=Path("/usr/shar
         except Invalid:
             inventory.warnings.append(f"{label}: valor ausente ou suspeito excluído.")
     try:
-        value, resources = wallpaper(run, screens, root)
+        value, resources = wallpaper(run, screens, root, personal=personal, warnings=inventory.warnings)
         inventory.preferences["wallpaper"] = value
         inventory.resources.update(resources)
     except Invalid as error:

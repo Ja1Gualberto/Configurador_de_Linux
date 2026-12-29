@@ -10,8 +10,9 @@ from urllib.parse import unquote, urlsplit
 
 from PySide6.QtGui import QFont
 
-from . import adapters, local_state, module_adapters
+from . import adapters, live, local_state, module_adapters
 from .core import Capabilities
+from .images import image_extension
 from .security import MAX_IMAGE, Invalid, read_regular, text
 
 GLOBALS = frozenset({"colors", "icons", "font"})
@@ -28,6 +29,13 @@ class Wallpaper:
     image: str
     stamp: str
     digest: str | None
+    others: tuple = ()  # (imagem, digest) das telas além da primeira
+
+    def __post_init__(self):
+        object.__setattr__(self, "others", tuple(tuple(item) for item in self.others))
+
+    def screens(self):
+        return ((self.image, self.digest), *self.others)
 
 
 class Destination:
@@ -43,6 +51,11 @@ class Destination:
                                           / "configurador-linux" / "backups")
         self.run = run
         self.extended = module_adapters.ExtendedDestination(self.config, run=self.run)
+        self.live_context = live.Context(self.config, self.images, self.run)
+
+    def live(self, item_id):
+        # Na aplicação, a imagem já presente pode ser pessoal: é apenas comparada.
+        return self.live_context.adapter(item_id)
 
     def read_extended_file(self, rel):
         return self.extended.read_file(rel)
@@ -132,30 +145,38 @@ class Destination:
             url = urlsplit(image)
         except ValueError:
             raise Invalid("URL de papel de parede inválida.") from None
-        if url.scheme != "file" or url.netloc or url.query or url.fragment:
-            raise Invalid("Papel de parede com origem não suportada.")
         path = Path(unquote(url.path))
-        if ".." in path.parts or not (path.is_relative_to(SYSTEM_WALLPAPERS)
-                                     or path.is_relative_to(self.images)):
-            raise Invalid("Papel de parede pessoal não é elegível para alteração ou recuperação automática.")
+        if (url.scheme not in ("", "file") or url.netloc or url.query or url.fragment
+                or not path.is_absolute() or ".." in path.parts):
+            raise Invalid("Papel de parede com origem não suportada.")
         return path
 
     def image_digest(self, image):
-        return sha256(read_regular(self.image_path(image), MAX_IMAGE)).hexdigest() if image else None
+        if not image:
+            return None
+        path = self.image_path(image)
+        # Pacotes de papel de parede do sistema são diretórios imutáveis para o usuário.
+        if path.is_relative_to(SYSTEM_WALLPAPERS) and path.is_dir():
+            return "pacote-do-sistema"
+        return sha256(read_regular(path, MAX_IMAGE)).hexdigest()
+
+    def _screen(self, index):
+        out = self.run(*SHELL[:2], "--json=short", *SHELL[2:], "wallpaper", "u", str(index))
+        data = json.loads(out)["data"][0]
+        if data["wallpaperPlugin"]["data"] != "org.kde.image" or data["DynamicMode"]["data"] != 0:
+            raise Invalid("Plugin ou modo dinâmico de papel de parede não suportado.")
+        image = data["Image"]["data"]
+        if not isinstance(image, str):
+            raise Invalid("Estado de papel de parede desconhecido.")
+        return data, image, self.image_digest(image)
 
     def wallpaper(self, qt):
-        if qt["screens"] != 1:
-            raise Invalid("Papel de parede exige exatamente uma tela.")
+        if not 1 <= qt["screens"] <= 8:
+            raise Invalid("Número de telas fora da cobertura do papel de parede.")
         try:
-            out = self.run(*SHELL[:2], "--json=short", *SHELL[2:], "wallpaper", "u", "0")
-            data = json.loads(out)["data"][0]
-            if data["wallpaperPlugin"]["data"] != "org.kde.image" or data["DynamicMode"]["data"] != 0:
-                raise Invalid("Plugin ou modo dinâmico de papel de parede não suportado.")
-            image = data["Image"]["data"]
-            if not isinstance(image, str):
-                raise Invalid("Estado de papel de parede desconhecido.")
-            digest = self.image_digest(image)
-            return Wallpaper(image, sha256(json.dumps(data, sort_keys=True).encode()).hexdigest(), digest)
+            screens = [self._screen(index) for index in range(qt["screens"])]
+            stamp = sha256(json.dumps([data for data, _, _ in screens], sort_keys=True).encode()).hexdigest()
+            return Wallpaper(screens[0][1], stamp, screens[0][2], tuple((i, d) for _, i, d in screens[1:]))
         except (KeyError, IndexError, TypeError, OSError, json.JSONDecodeError):
             raise Invalid("Não foi possível verificar o papel de parede atual.") from None
 
@@ -164,7 +185,7 @@ class Destination:
         if len(data) > MAX_IMAGE or sha256(data).hexdigest() != digest:
             raise Invalid("Conteúdo da imagem divergente do nome verificado.")
         local_state.ensure_private(self.images)
-        path = self.images / (digest + ".png")
+        path = self.images / (digest + image_extension(data))
         desired = local_state.File(data, 0o600)
         existing = local_state.read(path, MAX_IMAGE)
         if existing is None:
@@ -173,9 +194,12 @@ class Destination:
             raise Invalid("Um recurso local com esse nome não corresponde ao conteúdo verificado.")
         return path.as_uri()
 
-    def set_wallpaper(self, expected, expected_file, image, digest):
-        if self.image_digest(image) != digest:
+    def set_wallpaper(self, expected, expected_file, image, digest, others=None):
+        """Sem `others`, a mesma imagem é replicada em todas as telas."""
+        wanted = [(image, digest)] * len(expected.screens()) if others is None else [(image, digest), *others]
+        if any(self.image_digest(item) != value for item, value in wanted):
             raise Invalid("A imagem local mudou ou está ausente.")
         if self.wallpaper(self.qt()) != expected or self.plasma_file() != expected_file:
             raise Invalid("Papel de parede mudou; gere nova prévia.")
-        self.run(*SHELL, "setWallpaper", "sa{sv}u", "org.kde.image", "1", "Image", "s", image, "0")
+        for index, (item, _) in enumerate(wanted):
+            self.run(*SHELL, "setWallpaper", "sa{sv}u", "org.kde.image", "1", "Image", "s", item, str(index))

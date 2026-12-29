@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 
 from .core import LABELS
-from .module_specs import ALL_LABELS, split_item_id
-from .presets import validate
+from .module_specs import ALL_LABELS, display_value, split_item_id
+from .presets import image_digests, validate
 from .security import Invalid, relative_json_path
 
 MAX_DEPTH = 16
@@ -141,7 +141,7 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
     layers.reverse()
     flat = {}
     programs_map = {}
-    resources = {}
+    available = {}
     origins = {}
     removed_kde = []
     removed_programs = []
@@ -164,8 +164,6 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
                     del flat[key]
                     if key not in removed_kde:
                         removed_kde.append(key)
-                    if key == "wallpaper":
-                        resources = {}
                     origins.pop(f"kde:{key}", None)
                 else:
                     warnings.append(f"Remoção de '{key}' em '{label}' não encontrou item herdado.")
@@ -188,6 +186,7 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
                 else:
                     warnings.append(f"Remoção de '{name}' em '{label}' não encontrou programa herdado.")
 
+        available.update(layer["resources"])
         for item_id, value in flatten_modules(layer).items():
             origin_key = f"kde:{item_id}" if ":" not in item_id else item_id
             if item_id in flat:
@@ -195,8 +194,6 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
             else:
                 origins[origin_key] = label
             flat[item_id] = value
-            if item_id == "wallpaper":
-                resources = {} if value == "default" else {value: layer["resources"][value].copy()}
 
         for prog in layer["programs"]:
             name = prog["name"]
@@ -209,6 +206,7 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
     if not flat and not programs_map:
         raise Invalid("O preset efetivo resultante não possui preferências nem programas.")
 
+    resources = {digest: available[digest].copy() for digest in image_digests(unflatten_modules(flat))}
     leaf_profile = doc["profile"] if doc["schema_version"] == 2 else "efetivo"
     effective = _materialize_effective(
         env, flat, [programs_map[name] for name in sorted(programs_map)], resources, profile_name=leaf_profile
@@ -249,8 +247,8 @@ def apply_runtime_choices(resolved, choices):
 
     chosen_flat = {k: flat[k] for k in sorted(selected_prefs)}
     programs = [item.copy() for item in eff["programs"] if item["name"] in selected_pkgs]
-    wallpaper = chosen_flat.get("wallpaper")
-    resources = {wallpaper: eff["resources"][wallpaper].copy()} if wallpaper and wallpaper != "default" else {}
+    resources = {digest: eff["resources"][digest].copy()
+                 for digest in image_digests(unflatten_modules(chosen_flat))}
     profile_name = eff.get("profile", "execucao")
     chosen = _materialize_effective(eff["environment"], chosen_flat, programs, resources, profile_name=profile_name)
     return selected_prefs, selected_pkgs, chosen
@@ -268,7 +266,7 @@ def format_summary(resolved):
     if flat:
         lines.append("Preferências efetivas:")
         for item_id, value in flat.items():
-            shown = ("Padrão do Plasma" if value == "default" else f"Imagem ({value[:12]}…)") if item_id == "wallpaper" else value
+            shown = "Padrão do Plasma" if value == "default" else display_value(item_id, value)
             origin_key = f"kde:{item_id}" if ":" not in item_id else item_id
             lines.append(f"  - {ALL_LABELS.get(item_id, item_id)}: {shown} [origem: {resolved.origins.get(origin_key, '?')}]")
     programs = resolved.effective["programs"]
