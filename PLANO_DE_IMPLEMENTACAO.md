@@ -243,6 +243,8 @@ A automação de commits e publicação dos presets dependerá de decisão próp
 
 **Objetivo:** adicionar componentes sem transformar captura ampla em cópia indiscriminada.
 
+Situação: itens 1 a 6 com adaptadores iniciais, com os [limites e pendências registrados](docs/validation/ETAPA_5.md). Mouse, touchpad e padrões de referência embutidos seguem fora.
+
 ### Ordem recomendada
 
 1. Preferências do Dolphin e aplicativos padrão.
@@ -318,6 +320,6 @@ Para cada distribuição:
 
 ## Próximo passo recomendado
 
-Com a etapa 4 validada nas VMs descartáveis, e quando autorizada, concluir a etapa 5 para ampliar a cobertura de preferências KDE e aplicativos suportados, preservando os ciclos de captura, revisão, aplicação, verificação e recuperação.
+Fechar as pendências de validação da [etapa 5](docs/validation/ETAPA_5.md): fluxos gráficos dos módulos novos, monitores físicos e os itens ainda não vistos em sessão real.
 
 O registro deste plano não autoriza iniciar a implementação, instalar dependências ou alterar o sistema do usuário.

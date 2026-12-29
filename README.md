@@ -2,7 +2,7 @@
 
 Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplicar configurações por presets, com foco inicial em Arch Linux e CachyOS com KDE Plasma.
 
-**Primeira versão (1.0.0):** captura, exporta, aplica e recupera preferências, e instala programas selecionados via pacman e, na cobertura documentada, via yay/AUR. O foco é Arch Linux e CachyOS com Plasma 6/Wayland x86_64.
+**Versão 1.1.0:** captura, exporta, aplica e recupera preferências (incluindo painéis, widgets, regras de janelas, monitores, áudio e telas de bloqueio e login, com os [limites documentados](docs/validation/ETAPA_5.md)), e instala programas selecionados via pacman e, na cobertura documentada, via yay/AUR. O foco é Arch Linux e CachyOS com Plasma 6/Wayland x86_64.
 
 ## Instalar e abrir o configurador
 
@@ -18,10 +18,10 @@ PYTHONPATH=src python -m configurador_linux
 ```
 
 1. Confira a distribuição, a sessão, as ferramentas e os avisos no diagnóstico.
-2. Selecione cores, ícones, fonte geral, papel de parede ou programas. Nenhum item começa marcado. Para pacotes externos, confirme AUR somente se conhece a procedência.
+2. Selecione preferências (cores, fontes, papel de parede, painéis, monitores, áudio etc.) ou programas. Nenhum item começa marcado. Imagens da pasta pessoal exigem a caixa de autorização no diagnóstico. Para pacotes externos, confirme AUR somente se conhece a procedência.
 3. Revise os valores, os programas e a miniatura da imagem, quando houver. Confirme a revisão e escolha um **arquivo `.json` novo** para exportar.
 
-O preset contém apenas a seleção. Temas e fontes são referenciados pelo valor local; uma imagem estática elegível do sistema pode acompanhar o manifesto. A ferramenta não publica o arquivo.
+O preset contém apenas a seleção. Temas e fontes são referenciados pelo valor local; imagens estáticas do sistema (ou pessoais, se autorizadas) acompanham o manifesto. A ferramenta não publica o arquivo.
 
 Para aplicar, use **Importar para aplicar…**, selecione preferências, gere a
 prévia e autorize individualmente as mudanças. O relatório indica o backup
