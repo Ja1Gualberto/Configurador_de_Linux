@@ -113,6 +113,37 @@ class Sidebar(QFrame):
                 widget.setText("")
 
 
+HEADER_STYLE = """
+#title { font-size: 20px; font-weight: bold; }
+QPushButton { padding: 8px 16px; }
+QPushButton#primary { background: palette(highlight); color: palette(highlighted-text); font-weight: bold;
+    border: none; border-radius: 6px; }
+"""
+
+
+def page_header(title, explanation, back, forward):
+    """Cabeçalho com voltar à esquerda, avançar à direita e a explicação da etapa. Os botões são (texto, ação)."""
+    header = QWidget()
+    header.setStyleSheet(HEADER_STYLE)
+    layout = QVBoxLayout(header)
+    layout.setContentsMargins(0, 0, 0, 4)
+    row = QHBoxLayout()
+    layout.addLayout(row)
+    for (text, slot), name in ((back, ""), (forward, "primary")):
+        button = QPushButton(text)
+        button.setObjectName(name)
+        button.clicked.connect(slot)
+        row.addWidget(button)
+        if not name:
+            heading = _label(title, "title", wrap=True)
+            heading.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            row.addWidget(heading, 1)
+    note = _label(explanation, wrap=True)
+    note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    layout.addWidget(note)
+    return header
+
+
 def build_home(window, report):
     """Montar a tela inicial e guardar em `window` os botões usados pelo restante da interface."""
     page = QWidget()

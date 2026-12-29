@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from . import application, comparison, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .gui_packages import PackageWorkflow
-from .home import build_home, fill_cards
+from .home import build_home, fill_cards, page_header
 from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
@@ -74,7 +74,15 @@ class Window(QMainWindow):
         self.report = readonly()
         self.pages.addWidget(build_home(self, self.report))
 
-        selection = self.page("2. Selecione as preferências e os programas")
+        selection_page = QWidget()
+        selection = QVBoxLayout(selection_page)
+        self.pages.addWidget(selection_page)
+        selection.addWidget(page_header(
+            "Passo 2 de 3: escolha o que salvar",
+            "Marque o que quer guardar no preset. Nada vem marcado e nada muda no computador. "
+            "Na próxima tela você confere tudo antes de exportar.",
+            ("← Voltar", lambda: self.pages.setCurrentIndex(0)),
+            ("Revisar seleção →", self.review)))
         self.selection_mode = QLabel("Modo: nova captura")
         selection.addWidget(self.selection_mode)
         self.filter = QLineEdit()
@@ -84,10 +92,6 @@ class Window(QMainWindow):
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Incluir / item", "Valor ou versão", "Origem", "Confirmo que veio do AUR"])
         selection.addWidget(self.tree)
-        nav = QHBoxLayout()
-        selection.addLayout(nav)
-        self.button(nav, "← Diagnóstico", lambda: self.pages.setCurrentIndex(0))
-        self.button(nav, "Revisar seleção →", self.review)
 
         review = self.page("3. Revise o conteúdo que será exportado")
         self.preview = readonly()
