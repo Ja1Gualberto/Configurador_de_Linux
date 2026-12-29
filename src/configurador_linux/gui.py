@@ -13,11 +13,12 @@ from PySide6.QtWidgets import (
     QPlainTextEdit, QPushButton, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import application, comparison, git_history, profiles, programs, services, storage
-from .core import LABELS, Selection
+from . import application, comparison, git_history, profiles, programs, references, services, storage
+from .core import Selection
 from .gui_packages import PackageWorkflow
 from .images import decode
 from .kde_apply import Destination
+from .module_specs import ALL_LABELS, MODULE_SPECS
 from .security import Invalid
 
 
@@ -78,6 +79,7 @@ class Window(QMainWindow):
         diagnosis.addLayout(actions)
         self.button(actions, "Importar para aplicar…", self.open_preset)
         self.recapture_btn = self.button(actions, "Atualizar preset existente…", self.open_recapture)
+        self.reference_btn = self.button(actions, "Comparar com referência…", self.open_reference)
         self.history_btn = self.button(actions, "Histórico Git…", self.open_history)
         self.button(actions, "Recuperar backup…", self.open_backups)
 
@@ -235,12 +237,13 @@ class Window(QMainWindow):
         self.effective_summary.setPlainText(profiles.format_summary(resolved))
         self.apply_items.clear()
         self.asset_preview.clear()
-        for key, value in preset["modules"]["kde"].items():
+        for key, value in profiles.flatten_modules(preset).items():
             message = value
             if key == "wallpaper":
                 message = "Padrão do Plasma" if value == "default" else "Imagem incluída no preset"
-            origin = resolved.origins.get(f"kde:{key}", "")
-            item = QTreeWidgetItem([LABELS[key], message, origin])
+            origin_key = f"kde:{key}" if ":" not in key else key
+            origin = resolved.origins.get(origin_key, "")
+            item = QTreeWidgetItem([ALL_LABELS.get(key, key), message, origin])
             item.setData(0, ROLE, key)
             item.setCheckState(0, UNCHECKED)
             self.apply_items.addTopLevelItem(item)
@@ -281,7 +284,7 @@ class Window(QMainWindow):
             self.base_path.clear()
         for item in self.items():
             group, key = item.data(0, ROLE)
-            checked = (key in selection.preferences) if group == "kde" else (key in selection.packages)
+            checked = (key in selection.preferences) if group != "package" else (key in selection.packages)
             item.setCheckState(0, CHECKED if checked else UNCHECKED)
             if group == "package" and item.checkState(3) in (CHECKED, UNCHECKED):
                 item.setCheckState(3, CHECKED if key in selection.confirmed_aur else UNCHECKED)
@@ -396,7 +399,7 @@ class Window(QMainWindow):
         self.force_restore.setChecked(False)
         self.force_restore.setVisible(recovering and bool(proposal.conflicts))
         for change in proposal.items:
-            name = LABELS.get(change.key, "Arquivo kdeglobals (restauração integral)")
+            name = ALL_LABELS.get(change.key, f"Arquivo {change.key} (restauração integral)")
             status = change.status + (" — " + change.detail if change.detail else "")
             item = QTreeWidgetItem([name, change.current, change.desired, status])
             item.setData(0, ROLE, change.key)
@@ -433,7 +436,7 @@ class Window(QMainWindow):
     def show_result(self, result):
         lines = [f"Programa {item.name}: {item.status} — {item.detail}" for item in self.package_requirements]
         for item in result.items:
-            name = LABELS.get(item.key, "Arquivo kdeglobals")
+            name = ALL_LABELS.get(item.key, f"Arquivo {item.key}")
             lines.append(f"{name}: {item.status}" + (f" — {item.detail}" if item.detail else ""))
         if result.backup:
             lines.extend(("", f"Backup privado: {result.backup}", "Não compartilhe arquivos de backup."))
@@ -492,8 +495,28 @@ class Window(QMainWindow):
         self.start_task("Consultando ambiente e bases locais…", self.display, self.discover,
                         QIcon.themeName(), app.font().toString(), len(app.screens()), app.platformName())
 
+    def open_reference(self):
+        if self.inventory is None or not self.inventory.environment.supported:
+            self.statusBar().showMessage("Atualize o diagnóstico em um ambiente suportado antes de comparar.")
+            return
+        name, _ = QFileDialog.getOpenFileName(self, "Selecionar preset de referência", str(Path.home()), "Preset (*.json)")
+        if name:
+            self.start_task("Comparando diagnóstico com referência…", self.display,
+                            self._compare_with_reference_file, Path(name))
+
+    def _compare_with_reference_file(self, path):
+        resolved = storage.load_resolved(path)
+        baseline = references.from_preset(resolved.effective, name=f"Referência ({path.name})")
+        references.compare_inventory(self.inventory, baseline=baseline)
+        return self.inventory
+
     def display(self, result):
+        # A comparação com referência redesenha a lista do mesmo inventário.
+        marked = {}
+        if result is self.inventory:
+            marked = {item.data(0, ROLE): (item.checkState(0), item.checkState(3)) for item in self.items()}
         self.inventory = result
+        self.tree.clear()
         env = result.environment
         tools = ", ".join(f"{tool}: {'sim' if available else 'ausente'}"
                           for tool, available in env.tools.items())
@@ -502,18 +525,31 @@ class Window(QMainWindow):
             f"Desktop: {env.desktop} / {env.session} · Plasma: {env.plasma or 'não detectado'}",
             f"Somente neste diagnóstico: usuário {env.user}, pasta pessoal {env.home}",
             f"Ferramentas: {tools}", f"{len(result.preferences)} preferências; {len(result.packages)} pacotes.",
-            "Estado atual, sem comparação com instalação de referência.",
+            references.format_report(result),
             "Repositório indica nome e versão encontrados nas bases locais, não prova de procedência.",
             "Apenas campos conhecidos são lidos. Revise nomes e imagens antes de compartilhar.",
             *result.warnings,
         ]))
         for key, value in result.preferences.items():
-            self.add_item("kde", key, LABELS[key], value, "KDE")
+            mod = "kde" if ":" not in key else key.split(":", 1)[0]
+            ref_st, ref_val = result.reference_status.get(key, ("sem_referencia", ""))
+            suffix = (
+                f" · difere do padrão ({ref_val})" if ref_st == "diferente_referencia"
+                else " · igual ao padrão" if ref_st == "igual_referencia"
+                else " · sem referência"
+            )
+            self.add_item(mod, key, ALL_LABELS.get(key, key), value, MODULE_SPECS[mod].title + suffix)
         for name, package in sorted(result.packages.items()):
             item = self.add_item("package", name, name, package.version,
                                  package.repository or ORIGINS[package.origin])
             if package.origin == "external":
                 item.setCheckState(3, UNCHECKED)
+        for item in self.items():
+            state = marked.get(item.data(0, ROLE))
+            if state:
+                item.setCheckState(0, state[0])
+                if state[1] == CHECKED:
+                    item.setCheckState(3, CHECKED)
         self.tree.resizeColumnToContents(0)
         self.filter_items(self.filter.text())
         self.select.setEnabled(bool(self.tree.topLevelItemCount()) and env.supported)
@@ -540,7 +576,7 @@ class Window(QMainWindow):
             if item.checkState(0) != CHECKED:
                 continue
             group, key = item.data(0, ROLE)
-            (prefs if group == "kde" else progs).add(key)
+            (progs if group == "package" else prefs).add(key)
             if group == "package" and item.checkState(3) == CHECKED:
                 aur.add(key)
         if not (prefs or progs):

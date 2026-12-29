@@ -49,6 +49,8 @@ class Inventory:
     packages: dict[str, Package] = field(default_factory=dict)
     resources: dict[str, dict] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
+    reference_status: dict[str, tuple[str, str]] = field(default_factory=dict)
+    reference_name: str = ""
 
 
 @dataclass(frozen=True)

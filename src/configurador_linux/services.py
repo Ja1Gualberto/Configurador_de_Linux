@@ -3,13 +3,13 @@
 from dataclasses import asdict
 import os
 
-from . import adapters
+from . import adapters, module_adapters, profiles, references
 from .core import Inventory, Selection
 from .presets import validate
 from .security import Invalid
 
 
-def discover(icons, font, screens, backend):
+def discover(icons, font, screens, backend, *, reference=None):
     if os.geteuid() == 0:
         raise Invalid("Abra o configurador como usuário comum.")
     result = Inventory(adapters.environment())
@@ -25,7 +25,9 @@ def discover(icons, font, screens, backend):
         icons, font, screens = "", "", 0
         result.warnings.append("Estado efetivo do Qt indisponível; preferências dependentes foram excluídas.")
     adapters.preferences(result, icons, font, screens)
+    module_adapters.discover_modules(result)
     adapters.packages(result)
+    references.compare_inventory(result, baseline=reference)
     return result
 
 
@@ -34,7 +36,8 @@ def _build_payload(inventory, selection):
             or not selection.packages <= inventory.packages.keys()
             or not selection.confirmed_aur <= selection.packages):
         raise Invalid("Seleção incompatível com o diagnóstico.")
-    preferences = {key: inventory.preferences[key] for key in sorted(selection.preferences)}
+    flat_prefs = {key: inventory.preferences[key] for key in sorted(selection.preferences)}
+    modules = profiles.unflatten_modules(flat_prefs)
     programs = []
     for name in sorted(selection.packages):
         item = asdict(inventory.packages[name])
@@ -43,37 +46,56 @@ def _build_payload(inventory, selection):
                 raise Invalid("Somente um pacote externo pode receber confirmação de origem AUR.")
             item["origin"] = "aur-user-confirmed"
         programs.append(item)
-    resources = {k: v.copy() for k, v in inventory.resources.items() if k == preferences.get("wallpaper")}
-    return preferences, programs, resources
+    wallpaper = modules.get("kde", {}).get("wallpaper")
+    resources = {k: v.copy() for k, v in inventory.resources.items() if k == wallpaper}
+    return modules, programs, resources
 
 
 def review(inventory, selection):
-    preferences, programs, resources = _build_payload(inventory, selection)
+    modules, programs, resources = _build_payload(inventory, selection)
+    has_extended = any(mod != "kde" and vals for mod, vals in modules.items())
+    if has_extended:
+        return validate({
+            "schema_version": 2,
+            "profile": "captura",
+            "base": None,
+            "environment": inventory.environment.portable(),
+            "modules": modules,
+            "programs": programs,
+            "resources": resources,
+            "removals": {"kde": [], "programs": []},
+        })
     return validate({"schema_version": 1, "environment": inventory.environment.portable(),
-                     "modules": {"kde": preferences}, "programs": programs, "resources": resources})
+                     "modules": {"kde": modules["kde"]}, "programs": programs, "resources": resources})
 
 
-def review_profile(inventory, selection, *, profile, base=None, removals_kde=(), removals_programs=()):
-    preferences, programs, resources = _build_payload(inventory, selection)
+def review_profile(inventory, selection, *, profile, base=None, removals_kde=(),
+                   removals_programs=(), removals_modules=None):
+    modules, programs, resources = _build_payload(inventory, selection)
+    removals = {
+        "kde": sorted(set(removals_kde)),
+        "programs": sorted(set(removals_programs)),
+    }
+    if removals_modules:
+        removals["modules"] = {
+            mod: sorted(set(keys)) for mod, keys in sorted(removals_modules.items()) if keys
+        }
     return validate({
         "schema_version": 2,
         "profile": profile,
         "base": base,
         "environment": inventory.environment.portable(),
-        "modules": {"kde": preferences},
+        "modules": modules,
         "programs": programs,
         "resources": resources,
-        "removals": {
-            "kde": sorted(set(removals_kde)),
-            "programs": sorted(set(removals_programs)),
-        },
+        "removals": removals,
     })
 
 
 def selection_from_preset(inventory, preset):
     """Mapeia itens de um preset (v1 ou v2) sobre o inventário atual para recaptura."""
     validate(preset)
-    wanted_prefs = set(preset["modules"]["kde"].keys())
+    wanted_prefs = set(profiles.flatten_modules(preset).keys())
     wanted_progs = {item["name"]: item for item in preset["programs"]}
     prefs = frozenset(k for k in wanted_prefs if k in inventory.preferences)
     pkgs = frozenset(name for name in wanted_progs if name in inventory.packages)

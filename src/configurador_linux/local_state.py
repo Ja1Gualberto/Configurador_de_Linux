@@ -50,6 +50,32 @@ def read(path, limit=MAX_CONFIG):
         return _read_at(parent, path.name, limit)
 
 
+def read_optional(path, limit=MAX_CONFIG):
+    """Como read, mas uma pasta ainda inexistente equivale a arquivo ausente."""
+    try:
+        return read(path, limit)
+    except FileNotFoundError:
+        return None
+
+
+def ensure_parent(path):
+    """Criar as pastas do destino sem seguir links simbólicos."""
+    if not path.is_absolute() or ".." in path.parts:
+        raise Invalid("Caminho local inválido.")
+    fd = os.open("/", os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        for part in path.parent.parts[1:]:
+            try:
+                os.mkdir(part, 0o700, dir_fd=fd)
+            except FileExistsError:
+                pass
+            child = os.open(part, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY, dir_fd=fd)
+            os.close(fd)
+            fd = child
+    finally:
+        os.close(fd)
+
+
 def replace(path, expected, desired, limit=MAX_CONFIG):
     """Não seguir links. Comparar novamente imediatamente antes de substituir."""
     with directory(path.parent) as parent:

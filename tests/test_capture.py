@@ -17,7 +17,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from configurador_linux import adapters, presets, services, storage
+from configurador_linux import adapters, module_adapters, presets, services, storage
 from configurador_linux.core import Environment, Inventory, Package, Selection
 from configurador_linux.gui import CHECKED, Window
 from configurador_linux.security import Invalid
@@ -81,6 +81,7 @@ class InventoryTests(unittest.TestCase):
         with patch.object(adapters, "environment", return_value=fixture().environment), \
                 patch.object(adapters, "qt_state", return_value={"icons": "new", "font": "new-font", "screens": 1}), \
                 patch.object(adapters, "preferences") as prefs, patch.object(adapters, "packages"), \
+                patch.object(module_adapters, "discover_modules"), \
                 patch.object(os, "geteuid", return_value=1000):
             result = services.discover("old", "old-font", 1, "wayland")
             prefs.assert_called_once_with(result, "new", "new-font", 1)

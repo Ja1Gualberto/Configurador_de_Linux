@@ -5,10 +5,24 @@ import os
 from pathlib import Path
 import sys
 
-from . import application, comparison, git_history, profiles, programs, services, storage
-from .core import LABELS, Selection
+from . import application, comparison, git_history, profiles, programs, references, services, storage
+from .core import Selection
 from .kde_apply import Destination
+from .module_adapters import MANAGED_FILES
+from .module_specs import ALL_LABELS, split_item_id
 from .security import Invalid
+
+
+def _split_removals(items):
+    kde_rem = []
+    mod_rem = {}
+    for item_id in items:
+        mod, key = split_item_id(item_id)
+        if mod == "kde":
+            kde_rem.append(key)
+        else:
+            mod_rem.setdefault(mod, []).append(key)
+    return kde_rem, mod_rem
 
 
 def _confirm(prompt, auto_yes, stdin, out):
@@ -28,8 +42,9 @@ def _discover_inventory(discover_fn):
 
 def _select_from_resolved(resolved, prefs_arg, all_prefs, pkgs_arg, all_pkgs):
     eff = resolved.effective
+    flat = profiles.flatten_modules(eff)
     if all_prefs:
-        selected_prefs = frozenset(eff["modules"]["kde"].keys())
+        selected_prefs = frozenset(flat.keys())
     elif prefs_arg:
         selected_prefs = frozenset(prefs_arg)
     else:
@@ -52,6 +67,10 @@ def _select_from_resolved(resolved, prefs_arg, all_prefs, pkgs_arg, all_pkgs):
 
 def _cmd_diagnose(args, discover_fn, _dest, _stdin, out, _err):
     inv = _discover_inventory(discover_fn)
+    if args.reference:
+        ref_doc = storage.load_resolved(Path(args.reference)).effective
+        baseline = references.from_preset(ref_doc, name=f"Referência ({Path(args.reference).name})")
+        references.compare_inventory(inv, baseline=baseline)
     env = inv.environment
     tools = ", ".join(f"{k}: {'sim' if v else 'ausente'}" for k, v in env.tools.items())
     print(f"Distribuição: {env.distribution} / {env.architecture}", file=out)
@@ -59,8 +78,16 @@ def _cmd_diagnose(args, discover_fn, _dest, _stdin, out, _err):
     print(f"Somente neste diagnóstico: usuário {env.user}, pasta pessoal {env.home}", file=out)
     print(f"Ferramentas: {tools}", file=out)
     print(f"{len(inv.preferences)} preferências; {len(inv.packages)} pacotes.", file=out)
+    print(references.format_report(inv), file=out)
     for key, value in inv.preferences.items():
-        print(f"  [kde] {key} ({LABELS[key]}): {value}", file=out)
+        mod = "kde" if ":" not in key else key.split(":", 1)[0]
+        ref_st, ref_val = inv.reference_status.get(key, ("sem_referencia", ""))
+        ref_note = (
+            f" [difere do padrão: {ref_val}]" if ref_st == "diferente_referencia"
+            else " [igual ao padrão]" if ref_st == "igual_referencia"
+            else " [sem referência]"
+        )
+        print(f"  [{mod}] {key} ({ALL_LABELS.get(key, key)}): {value}{ref_note}", file=out)
     if args.list_packages:
         for name, pkg in sorted(inv.packages.items()):
             print(f"  [pkg] {name} {pkg.version} ({pkg.repository or pkg.origin})", file=out)
@@ -80,14 +107,16 @@ def _cmd_capture(args, discover_fn, _dest, stdin, out, _err):
     if args.base and not args.profile:
         raise Invalid("Informe --profile ao usar --base.")
     if args.profile:
+        rem_kde, rem_mods = _split_removals(args.remove_pref)
         preset = services.review_profile(
             inv, selection, profile=args.profile, base=args.base,
-            removals_kde=args.remove_pref, removals_programs=args.remove_program,
+            removals_kde=rem_kde, removals_programs=args.remove_program,
+            removals_modules=rem_mods or None,
         )
     else:
         preset = services.review(inv, selection)
     print(f"Preset preparado (esquema v{preset['schema_version']}): "
-          f"{len(preset['modules']['kde'])} preferência(s), {len(preset['programs'])} programa(s).", file=out)
+          f"{len(profiles.flatten_modules(preset))} preferência(s), {len(preset['programs'])} programa(s).", file=out)
     if not _confirm(f"Exportar novo preset em {args.output}?", args.yes, stdin, out):
         print("Exportação cancelada.", file=out)
         return 1
@@ -143,10 +172,12 @@ def _cmd_recapture(args, discover_fn, _dest, stdin, out, _err):
     pkgs = base_sel.packages | frozenset(args.program)
     aur = (base_sel.confirmed_aur | frozenset(args.aur)) & pkgs
     selection = Selection(prefs, pkgs, aur)
+    rem_kde, rem_mods = _split_removals(args.remove_pref) if args.remove_pref else (None, None)
     new_doc, diff = comparison.recapture(
         inv, selection, prev_doc,
         profile=args.profile, base=args.base,
-        removals_kde=args.remove_pref, removals_programs=args.remove_program,
+        removals_kde=rem_kde, removals_programs=args.remove_program or None,
+        removals_modules=rem_mods,
     )
     print(comparison.format_diff(diff, title=f"Diferenças em relação a {path.name}"), file=out)
     if args.output:
@@ -196,8 +227,9 @@ def _cmd_commit_git(args, _discover, _dest, stdin, out, _err):
 
 def _print_preference_plan(proposal, out):
     for item in proposal.items:
+        mod = "kde" if ":" not in item.key else item.key.split(":", 1)[0]
         detail = f" — {item.detail}" if item.detail else ""
-        print(f"  [kde] {LABELS.get(item.key, item.key)}: {item.status} "
+        print(f"  [{mod}] {ALL_LABELS.get(item.key, item.key)}: {item.status} "
               f"({item.current or '-'} -> {item.desired or '-'}){detail}", file=out)
     for warning in proposal.warnings:
         print(f"Aviso: {warning}", file=out)
@@ -302,7 +334,7 @@ def _cmd_apply(args, _discover, destination, stdin, out, _err):
         report = programs.with_installed(package_records, application.execute, destination, pref_plan, pending)
         for item in report.items:
             detail = f" — {item.detail}" if item.detail else ""
-            print(f"  {LABELS.get(item.key, item.key)}: {item.status}{detail}", file=out)
+            print(f"  {ALL_LABELS.get(item.key, item.key)}: {item.status}{detail}", file=out)
         if report.backup:
             print(f"Backup privado: {report.backup}", file=out)
         if report.warning:
@@ -358,26 +390,27 @@ def build_parser():
 
     p = sub.add_parser("diagnose", help="Diagnostica ambiente, preferências e pacotes.")
     p.add_argument("--list-packages", action="store_true", help="Lista pacotes inventariados.")
+    p.add_argument("--reference", help="Preset de referência compatível para comparação.")
     p.set_defaults(handler=_cmd_diagnose)
 
     p = sub.add_parser("capture", help="Captura preferências/programas e exporta novo preset.")
     p.add_argument("-o", "--output", required=True, help="Caminho novo .json para exportação.")
-    p.add_argument("--pref", action="append", default=[], choices=sorted(LABELS), help="Preferência KDE.")
+    p.add_argument("--pref", action="append", default=[], choices=sorted(ALL_LABELS), help="Preferência suportada.")
     p.add_argument("--all-prefs", action="store_true", help="Inclui todas as preferências detectadas.")
     p.add_argument("--program", action="append", default=[], help="Programa instalado a incluir.")
     p.add_argument("--aur", action="append", default=[], help="Confirma origem AUR de pacote externo.")
     p.add_argument("--profile", help="Nome do perfil/variação (gera preset v2).")
     p.add_argument("--base", help="Caminho relativo de preset base para v2.")
-    p.add_argument("--remove-pref", action="append", default=[], choices=sorted(LABELS))
+    p.add_argument("--remove-pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--remove-program", action="append", default=[])
     p.add_argument("-y", "--yes", action="store_true", help="Confirma exportação sem prompt interativo.")
     p.set_defaults(handler=_cmd_capture)
 
     p = sub.add_parser("resolve", help="Compõe base -> variação e exibe o preset efetivo.")
     p.add_argument("preset", help="Caminho do preset v1 ou v2.")
-    p.add_argument("--pref", action="append", default=[], choices=sorted(LABELS))
+    p.add_argument("--pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--program", action="append", default=[])
-    p.add_argument("--exclude-pref", action="append", default=[], choices=sorted(LABELS))
+    p.add_argument("--exclude-pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--exclude-program", action="append", default=[])
     p.add_argument("--output-effective", help="Exporta o preset efetivo materializado (novo arquivo .json).")
     p.set_defaults(handler=_cmd_resolve)
@@ -390,12 +423,12 @@ def build_parser():
 
     p = sub.add_parser("recapture", help="Recaptura estado atual contra preset existente e mostra diferenças.")
     p.add_argument("preset", help="Preset existente de referência.")
-    p.add_argument("--pref", action="append", default=[], choices=sorted(LABELS))
+    p.add_argument("--pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--program", action="append", default=[])
     p.add_argument("--aur", action="append", default=[])
     p.add_argument("--profile")
     p.add_argument("--base")
-    p.add_argument("--remove-pref", action="append", default=[], choices=sorted(LABELS))
+    p.add_argument("--remove-pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--remove-program", action="append", default=[])
     p.add_argument("-o", "--output", help="Exporta como novo arquivo em vez de atualizar o original.")
     p.add_argument("-y", "--yes", action="store_true", help="Confirma gravação após exibir diferenças.")
@@ -421,7 +454,7 @@ def build_parser():
 
     p = sub.add_parser("plan", help="Mostra preset efetivo e prévia sem alterar o destino.")
     p.add_argument("preset")
-    p.add_argument("--pref", action="append", default=[], choices=sorted(LABELS))
+    p.add_argument("--pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--all-prefs", action="store_true")
     p.add_argument("--program", action="append", default=[])
     p.add_argument("--all-programs", action="store_true")
@@ -429,7 +462,7 @@ def build_parser():
 
     p = sub.add_parser("apply", help="Aplica preferências e/ou programas com revisão e autorização explícita.")
     p.add_argument("preset")
-    p.add_argument("--pref", action="append", default=[], choices=sorted(LABELS))
+    p.add_argument("--pref", action="append", default=[], choices=sorted(ALL_LABELS))
     p.add_argument("--all-prefs", action="store_true")
     p.add_argument("--program", action="append", default=[])
     p.add_argument("--all-programs", action="store_true")
@@ -444,7 +477,8 @@ def build_parser():
 
     p = sub.add_parser("restore", help="Prévia e restauração de backup privado.")
     p.add_argument("backup_id")
-    p.add_argument("--item", action="append", default=[], choices=("kdeglobals", "wallpaper"))
+    restore_choices = tuple(sorted({"kdeglobals", "wallpaper"} | MANAGED_FILES))
+    p.add_argument("--item", action="append", default=[], choices=restore_choices)
     p.add_argument("--replace-conflicts", action="store_true")
     p.add_argument("-y", "--yes", action="store_true")
     p.set_defaults(handler=_cmd_restore)

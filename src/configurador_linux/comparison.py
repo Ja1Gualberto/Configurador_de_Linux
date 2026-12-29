@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from . import services
-from .core import LABELS
+from . import profiles, services
+from .module_specs import ALL_LABELS
 from .presets import validate
 
 
@@ -66,13 +66,15 @@ def diff_presets(before_doc, after_doc, *, warnings=()):
         if b_env[field] != a_env[field]:
             items.append(DiffItem("ambiente", field, "alterado", b_env[field], a_env[field]))
 
-    b_kde, a_kde = before_doc["modules"]["kde"], after_doc["modules"]["kde"]
-    for key in sorted(b_kde.keys() | a_kde.keys()):
-        b_val, a_val = b_kde.get(key), a_kde.get(key)
+    b_flat = profiles.flatten_modules(before_doc)
+    a_flat = profiles.flatten_modules(after_doc)
+    for item_id in sorted(b_flat.keys() | a_flat.keys()):
+        b_val, a_val = b_flat.get(item_id), a_flat.get(item_id)
         if b_val == a_val:
             continue
+        section = "kde" if ":" not in item_id else item_id.split(":", 1)[0]
         status = "adicionado" if b_val is None else "removido" if a_val is None else "alterado"
-        items.append(DiffItem("kde", key, status, _pref_display(key, b_val), _pref_display(key, a_val)))
+        items.append(DiffItem(section, item_id, status, _pref_display(item_id, b_val), _pref_display(item_id, a_val)))
 
     b_progs = {item["name"]: item for item in before_doc["programs"]}
     a_progs = {item["name"]: item for item in after_doc["programs"]}
@@ -95,24 +97,39 @@ def diff_presets(before_doc, after_doc, *, warnings=()):
                 "remoções", f"{group}:{entry}", status,
                 entry if entry in b_set else "", entry if entry in a_set else "",
             ))
+    b_mod_rem = b_rem.get("modules", {})
+    a_mod_rem = a_rem.get("modules", {})
+    for mod in sorted(b_mod_rem.keys() | a_mod_rem.keys()):
+        b_set, a_set = set(b_mod_rem.get(mod, ())), set(a_mod_rem.get(mod, ()))
+        for entry in sorted(b_set | a_set):
+            if entry in b_set and entry in a_set:
+                continue
+            status = "adicionado" if entry in a_set else "removido"
+            items.append(DiffItem(
+                "remoções", f"{mod}:{entry}", status,
+                entry if entry in b_set else "", entry if entry in a_set else "",
+            ))
 
     return PresetDiff(tuple(items), tuple(warnings))
 
 
 def recapture(inventory, selection, previous_doc, *, profile=None, base=None,
-              removals_kde=None, removals_programs=None):
+              removals_kde=None, removals_programs=None, removals_modules=None):
     """Gera nova captura explícita a partir do inventário e calcula diferenças contra o preset anterior."""
     validate(previous_doc)
-    if previous_doc["schema_version"] == 2 or profile is not None:
-        prof = profile if profile is not None else previous_doc.get("profile", "padrao")
+    has_extended = any(":" in item_id for item_id in selection.preferences)
+    if previous_doc["schema_version"] == 2 or profile is not None or has_extended:
+        prof = profile if profile is not None else previous_doc.get("profile", "captura")
         parent = base if base is not None else previous_doc.get("base")
         rem_kde = (removals_kde if removals_kde is not None
                    else previous_doc.get("removals", {}).get("kde", ()))
         rem_progs = (removals_programs if removals_programs is not None
                      else previous_doc.get("removals", {}).get("programs", ()))
+        rem_mods = (removals_modules if removals_modules is not None
+                    else previous_doc.get("removals", {}).get("modules"))
         new_doc = services.review_profile(
             inventory, selection, profile=prof, base=parent,
-            removals_kde=rem_kde, removals_programs=rem_progs,
+            removals_kde=rem_kde, removals_programs=rem_progs, removals_modules=rem_mods,
         )
     else:
         new_doc = services.review(inventory, selection)
@@ -125,7 +142,7 @@ def format_diff(diff, *, title="Diferenças detectadas"):
         lines.append("Nenhuma diferença entre as versões comparadas.")
     else:
         for item in diff.items:
-            label = LABELS.get(item.key, item.key) if item.section == "kde" else item.key
+            label = ALL_LABELS.get(item.key, item.key)
             if item.status == "adicionado":
                 detail = f"+ {item.after}"
             elif item.status == "removido":

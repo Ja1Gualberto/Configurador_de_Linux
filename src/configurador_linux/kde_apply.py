@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 from PySide6.QtGui import QFont
 
-from . import adapters, local_state
+from . import adapters, local_state, module_adapters
 from .core import Capabilities
 from .security import MAX_IMAGE, Invalid, read_regular, text
 
@@ -42,6 +42,22 @@ class Destination:
                                            xdg("XDG_STATE_HOME", home / ".local/state"))
                                           / "configurador-linux" / "backups")
         self.run = run
+        self.extended = module_adapters.ExtendedDestination(self.config, run=self.run)
+
+    def read_extended_file(self, rel):
+        return self.extended.read_file(rel)
+
+    def read_extended_values(self, requested):
+        return self.extended.read_values(requested)
+
+    def write_extended_file(self, rel, before, requested):
+        return self.extended.write_file_items(rel, before, requested)
+
+    def restore_extended_file(self, rel, expected, desired):
+        return self.extended.restore_file(rel, expected, desired)
+
+    def extended_file_for(self, item_id):
+        return self.extended.file_for(item_id)
 
     def identity(self):
         if os.geteuid() == 0:

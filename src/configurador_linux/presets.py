@@ -6,7 +6,8 @@ import json
 
 from .core import LABELS
 from .images import decode
-from .security import FONT, MAX_IMAGE, MAX_JSON, NAME, PROFILE, THEME, VERSION, Invalid, relative_json_path, text
+from .module_specs import FIELDS_BY_MODULE, MODULE_SPECS, validate_field
+from .security import MAX_IMAGE, MAX_JSON, NAME, PROFILE, VERSION, Invalid, relative_json_path, text
 
 
 def require(ok):
@@ -31,9 +32,13 @@ def _validate_environment(env):
     text(env["plasma"], r"6\.[0-9][A-Za-z0-9._+-]{0,63}")
 
 
-def _validate_modules_and_resources(modules, assets):
-    keys(modules, ("kde",))
-    prefs = modules["kde"]
+def _validate_modules_and_resources(modules, assets, *, allow_extended=False):
+    require(isinstance(modules, dict))
+    if not allow_extended:
+        keys(modules, ("kde",))
+    else:
+        require(set(modules) <= MODULE_SPECS.keys())
+    prefs = modules.get("kde", {})
     require(isinstance(prefs, dict) and set(prefs) <= LABELS.keys())
     require(isinstance(assets, dict))
     wallpaper = prefs.get("wallpaper", "default")
@@ -41,7 +46,16 @@ def _validate_modules_and_resources(modules, assets):
     require(set(assets) == (set() if wallpaper == "default" else {wallpaper}))
     for key, value in prefs.items():
         if key != "wallpaper":
-            text(value, FONT if key == "font" else THEME)
+            validate_field("kde", key, value)
+    has_any = bool(prefs)
+    for mod_name, mod_values in modules.items():
+        if mod_name == "kde":
+            continue
+        require(isinstance(mod_values, dict) and set(mod_values) <= FIELDS_BY_MODULE[mod_name].keys())
+        for key, value in mod_values.items():
+            validate_field(mod_name, key, value)
+        if mod_values:
+            has_any = True
     for digest, asset in assets.items():
         keys(asset, ("media_type", "base64"))
         encoded = asset["base64"]
@@ -52,7 +66,7 @@ def _validate_modules_and_resources(modules, assets):
             raise Invalid("Recurso com codificação inválida.") from None
         require(len(data) <= MAX_IMAGE and sha256(data).hexdigest() == digest
                 and image_type(data) == asset["media_type"])
-    return prefs
+    return has_any, modules
 
 
 def _validate_programs(programs):
@@ -72,21 +86,36 @@ def _validate_programs(programs):
     return names
 
 
-def _validate_removals(removals, prefs, program_names):
-    keys(removals, ("kde", "programs"))
+def _validate_removals(removals, modules, program_names):
+    require(isinstance(removals, dict) and {"kde", "programs"} <= removals.keys()
+            and set(removals) <= {"kde", "programs", "modules"})
+    kde_prefs = modules.get("kde", {})
     kde_removals = removals["kde"]
     prog_removals = removals["programs"]
     require(isinstance(kde_removals, list) and isinstance(prog_removals, list))
     seen_kde = set()
     for key in kde_removals:
-        require(isinstance(key, str) and key in LABELS and key not in seen_kde and key not in prefs)
+        require(isinstance(key, str) and key in LABELS and key not in seen_kde and key not in kde_prefs)
         seen_kde.add(key)
     seen_progs = set()
     for name in prog_removals:
         text(name, NAME)
         require(name not in seen_progs and name not in program_names)
         seen_progs.add(name)
-    return seen_kde, seen_progs
+    seen_extra = False
+    extra_removals = removals.get("modules")
+    if extra_removals is not None:
+        require(isinstance(extra_removals, dict) and set(extra_removals) <= set(FIELDS_BY_MODULE))
+        for mod_name, keys_list in extra_removals.items():
+            require(isinstance(keys_list, list))
+            mod_defined = modules.get(mod_name, {})
+            seen_mod = set()
+            for key in keys_list:
+                require(isinstance(key, str) and key in FIELDS_BY_MODULE[mod_name]
+                        and key not in seen_mod and key not in mod_defined)
+                seen_mod.add(key)
+                seen_extra = True
+    return bool(seen_kde or seen_progs or seen_extra)
 
 
 def validate(doc):
@@ -95,9 +124,9 @@ def validate(doc):
     if version == 1:
         keys(doc, ("schema_version", "environment", "modules", "programs", "resources"))
         _validate_environment(doc["environment"])
-        prefs = _validate_modules_and_resources(doc["modules"], doc["resources"])
+        has_mods, _ = _validate_modules_and_resources(doc["modules"], doc["resources"], allow_extended=False)
         _validate_programs(doc["programs"])
-        require(bool(prefs or doc["programs"]))
+        require(bool(has_mods or doc["programs"]))
         return doc
     if version == 2:
         keys(doc, ("schema_version", "profile", "base", "environment", "modules", "programs", "resources", "removals"))
@@ -105,13 +134,13 @@ def validate(doc):
         if doc["base"] is not None:
             relative_json_path(doc["base"])
         _validate_environment(doc["environment"])
-        prefs = _validate_modules_and_resources(doc["modules"], doc["resources"])
+        has_mods, modules = _validate_modules_and_resources(doc["modules"], doc["resources"], allow_extended=True)
         program_names = _validate_programs(doc["programs"])
-        seen_kde, seen_progs = _validate_removals(doc["removals"], prefs, program_names)
+        has_removals = _validate_removals(doc["removals"], modules, program_names)
         if doc["base"] is None:
-            require(bool(prefs or doc["programs"]) and not seen_kde and not seen_progs)
+            require(bool(has_mods or doc["programs"]) and not has_removals)
         else:
-            require(bool(prefs or doc["programs"] or seen_kde or seen_progs))
+            require(bool(has_mods or doc["programs"] or has_removals))
         return doc
     raise Invalid("Versão de esquema do preset não suportada.")
 

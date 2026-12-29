@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from .core import LABELS
+from .module_specs import ALL_LABELS, split_item_id
 from .presets import validate
 from .security import Invalid, relative_json_path
 
@@ -35,6 +36,50 @@ def _label(doc, path):
     if doc["schema_version"] == 2:
         return doc["profile"]
     return "preset"
+
+
+def flatten_modules(doc):
+    """Retorna mapa item_id -> valor para todos os módulos do preset."""
+    flat = {}
+    for mod_name, values in doc["modules"].items():
+        for key, value in values.items():
+            item_id = key if mod_name == "kde" else f"{mod_name}:{key}"
+            flat[item_id] = value
+    return flat
+
+
+def unflatten_modules(flat):
+    """Agrupa mapa item_id -> valor por módulo, preservando 'kde'."""
+    modules = {}
+    for item_id in sorted(flat):
+        mod_name, key = split_item_id(item_id)
+        modules.setdefault(mod_name, {})[key] = flat[item_id]
+    if "kde" not in modules:
+        modules["kde"] = {}
+    return {mod: {k: modules[mod][k] for k in sorted(modules[mod])} for mod in sorted(modules)}
+
+
+def _materialize_effective(env, flat, programs, resources, profile_name="efetivo"):
+    modules = unflatten_modules(flat)
+    has_extended = any(mod != "kde" and values for mod, values in modules.items())
+    if not has_extended:
+        return validate({
+            "schema_version": 1,
+            "environment": env.copy(),
+            "modules": {"kde": modules["kde"]},
+            "programs": programs,
+            "resources": resources,
+        })
+    return validate({
+        "schema_version": 2,
+        "profile": profile_name,
+        "base": None,
+        "environment": env.copy(),
+        "modules": modules,
+        "programs": programs,
+        "resources": resources,
+        "removals": {"kde": [], "programs": []},
+    })
 
 
 def _key(path):
@@ -94,7 +139,7 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
             current_path = next_path
 
     layers.reverse()
-    kde = {}
+    flat = {}
     programs_map = {}
     resources = {}
     origins = {}
@@ -115,8 +160,8 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
 
         if layer["schema_version"] == 2:
             for key in layer["removals"]["kde"]:
-                if key in kde:
-                    del kde[key]
+                if key in flat:
+                    del flat[key]
                     if key not in removed_kde:
                         removed_kde.append(key)
                     if key == "wallpaper":
@@ -124,6 +169,16 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
                     origins.pop(f"kde:{key}", None)
                 else:
                     warnings.append(f"Remoção de '{key}' em '{label}' não encontrou item herdado.")
+            for mod_name, mod_keys in layer["removals"].get("modules", {}).items():
+                for key in mod_keys:
+                    item_id = f"{mod_name}:{key}"
+                    if item_id in flat:
+                        del flat[item_id]
+                        if item_id not in removed_kde:
+                            removed_kde.append(item_id)
+                        origins.pop(item_id, None)
+                    else:
+                        warnings.append(f"Remoção de '{item_id}' em '{label}' não encontrou item herdado.")
             for name in layer["removals"]["programs"]:
                 if name in programs_map:
                     del programs_map[name]
@@ -133,13 +188,14 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
                 else:
                     warnings.append(f"Remoção de '{name}' em '{label}' não encontrou programa herdado.")
 
-        for key, value in layer["modules"]["kde"].items():
-            if key in kde:
-                origins[f"kde:{key}"] = f"{label} (substituiu {origins[f'kde:{key}']})"
+        for item_id, value in flatten_modules(layer).items():
+            origin_key = f"kde:{item_id}" if ":" not in item_id else item_id
+            if item_id in flat:
+                origins[origin_key] = f"{label} (substituiu {origins[origin_key]})"
             else:
-                origins[f"kde:{key}"] = label
-            kde[key] = value
-            if key == "wallpaper":
+                origins[origin_key] = label
+            flat[item_id] = value
+            if item_id == "wallpaper":
                 resources = {} if value == "default" else {value: layer["resources"][value].copy()}
 
         for prog in layer["programs"]:
@@ -150,16 +206,13 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
                 origins[f"program:{name}"] = label
             programs_map[name] = prog.copy()
 
-    if not kde and not programs_map:
+    if not flat and not programs_map:
         raise Invalid("O preset efetivo resultante não possui preferências nem programas.")
 
-    effective = validate({
-        "schema_version": 1,
-        "environment": env.copy(),
-        "modules": {"kde": {k: kde[k] for k in sorted(kde)}},
-        "programs": [programs_map[name] for name in sorted(programs_map)],
-        "resources": resources,
-    })
+    leaf_profile = doc["profile"] if doc["schema_version"] == 2 else "efetivo"
+    effective = _materialize_effective(
+        env, flat, [programs_map[name] for name in sorted(programs_map)], resources, profile_name=leaf_profile
+    )
     return ResolvedPreset(
         effective=effective,
         source=doc,
@@ -173,7 +226,8 @@ def resolve(doc, *, path=None, loader=None, max_depth=MAX_DEPTH):
 def apply_runtime_choices(resolved, choices):
     """Aplica escolhas da execução sobre o preset efetivo (base -> variação -> execução)."""
     eff = resolved.effective
-    all_prefs = frozenset(eff["modules"]["kde"].keys())
+    flat = flatten_modules(eff)
+    all_prefs = frozenset(flat.keys())
     all_pkgs = frozenset(item["name"] for item in eff["programs"])
 
     if choices.preferences is not None:
@@ -193,17 +247,12 @@ def apply_runtime_choices(resolved, choices):
     if not selected_prefs and not selected_pkgs:
         raise Invalid("Nenhuma preferência ou programa restou após as escolhas da execução.")
 
-    kde = {k: eff["modules"]["kde"][k] for k in sorted(selected_prefs)}
+    chosen_flat = {k: flat[k] for k in sorted(selected_prefs)}
     programs = [item.copy() for item in eff["programs"] if item["name"] in selected_pkgs]
-    wallpaper = kde.get("wallpaper")
+    wallpaper = chosen_flat.get("wallpaper")
     resources = {wallpaper: eff["resources"][wallpaper].copy()} if wallpaper and wallpaper != "default" else {}
-    chosen = validate({
-        "schema_version": 1,
-        "environment": eff["environment"].copy(),
-        "modules": {"kde": kde},
-        "programs": programs,
-        "resources": resources,
-    })
+    profile_name = eff.get("profile", "execucao")
+    chosen = _materialize_effective(eff["environment"], chosen_flat, programs, resources, profile_name=profile_name)
     return selected_prefs, selected_pkgs, chosen
 
 
@@ -215,12 +264,13 @@ def format_summary(resolved):
         f"Ambiente efetivo: {env['distribution']} / {env['architecture']} · "
         f"{env['desktop']} / {env['session']} · Plasma {env['plasma']}"
     )
-    kde = resolved.effective["modules"]["kde"]
-    if kde:
+    flat = flatten_modules(resolved.effective)
+    if flat:
         lines.append("Preferências efetivas:")
-        for key, value in kde.items():
-            shown = ("Padrão do Plasma" if value == "default" else f"Imagem ({value[:12]}…)") if key == "wallpaper" else value
-            lines.append(f"  - {LABELS[key]}: {shown} [origem: {resolved.origins.get(f'kde:{key}', '?')}]")
+        for item_id, value in flat.items():
+            shown = ("Padrão do Plasma" if value == "default" else f"Imagem ({value[:12]}…)") if item_id == "wallpaper" else value
+            origin_key = f"kde:{item_id}" if ":" not in item_id else item_id
+            lines.append(f"  - {ALL_LABELS.get(item_id, item_id)}: {shown} [origem: {resolved.origins.get(origin_key, '?')}]")
     programs = resolved.effective["programs"]
     if programs:
         lines.append(f"Programas efetivos ({len(programs)}):")
@@ -233,7 +283,7 @@ def format_summary(resolved):
     if resolved.removed["kde"] or resolved.removed["programs"]:
         lines.append("Itens herdados removidos por variação:")
         for key in resolved.removed["kde"]:
-            lines.append(f"  - Preferência removida: {LABELS.get(key, key)}")
+            lines.append(f"  - Preferência removida: {ALL_LABELS.get(key, key)}")
         for name in resolved.removed["programs"]:
             lines.append(f"  - Programa removido: {name}")
     if resolved.warnings:
