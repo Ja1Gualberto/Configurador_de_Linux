@@ -45,6 +45,10 @@ PySide6 6.6+ da série 6:
 PYTHONPATH=src python -m configurador_linux
 ```
 
+Para remover o programa, use **Desinstalar…** no menu lateral. Ele pede duas
+confirmações e permite apagar também as dependências que nenhum outro programa
+usa. Presets, backups e configurações já aplicadas são mantidos.
+
 ## Como usar
 
 Ao abrir, uma tela de carregamento mostra o diagnóstico do computador. A tela

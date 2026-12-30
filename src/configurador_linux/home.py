@@ -475,6 +475,8 @@ def build_home(window, report):
     sidebar.menu.addStretch(1)
     window.refresh = entry("Atualizar diagnóstico", "view-refresh", pixmap.SP_BrowserReload, window.scan,
                            "Ler o sistema novamente")
+    window.uninstall_btn = entry("Desinstalar…", "edit-delete", pixmap.SP_TrashIcon, window.open_uninstall,
+                                 "Remover o Configurador deste computador")
 
     content = QVBoxLayout()
     content.setContentsMargins(20, 18, 20, 14)

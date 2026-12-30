@@ -13,10 +13,10 @@ from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow,
-    QPlainTextEdit, QPushButton, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
 
-from . import application, comparison, gallery, git_history, profiles, programs, references, services, storage
+from . import application, comparison, gallery, git_history, profiles, programs, references, services, storage, uninstall
 from .core import Selection
 from .gui_packages import PackageWorkflow
 from .home import Banner, Busy, LoadingScreen, StepBar, build_home, fade_over, fill_cards, page_header
@@ -606,6 +606,63 @@ class Window(QMainWindow):
     def focus_home(self):
         if self.pages.currentIndex() == 0:
             self.select.setFocus()  # foco inicial na ação principal, não no botão do menu
+
+    def ask(self, title, text, button=None, option=None):
+        """Diálogo com Cancelar como padrão; sem `button`, apenas um aviso."""
+        box = QMessageBox(self)
+        # O diálogo nativo do KDE ignora o botão padrão escolhido aqui.
+        box.setOption(QMessageBox.Option.DontUseNativeDialog)
+        box.setIcon(QMessageBox.Icon.Warning if button else QMessageBox.Icon.Information)
+        box.setWindowTitle("Desinstalar")
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText(title)
+        box.setInformativeText(text)
+        if option is not None:
+            box.setCheckBox(option)
+        if button is None:
+            box.addButton("Fechar", QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            return False
+        accept = box.addButton(button, QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton("Cancelar", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.setEscapeButton(cancel)
+        accept.setAutoDefault(False)
+        cancel.setFocus()  # um Enter acidental não avança
+        box.exec()
+        if option is not None:
+            option.setParent(None)  # senão ela é destruída com o diálogo, antes de ser lida
+        return box.clickedButton() == accept
+
+    def open_uninstall(self):
+        try:
+            if not uninstall.installed():
+                self.ask("O Configurador não está instalado neste computador",
+                         "Ele está sendo executado direto da pasta do projeto. Para removê-lo, apague essa pasta.")
+                return
+            names = uninstall.dependencies()
+        except (Invalid, OSError, uninstall.subprocess.SubprocessError) as error:
+            self.home_banner.announce(f"Não foi possível desinstalar: {error}", ok=False)
+            return
+        option = QCheckBox("Apagar também as dependências")
+        option.setEnabled(bool(names))
+        about = ("As dependências são: " + ", ".join(names) + ". Nenhum outro programa instalado precisa delas."
+                 if names else "As dependências ficam, porque outros programas usam ou foram instaladas por você.")
+        if not self.ask("Desinstalar o Configurador de Linux?",
+                        about + "\n\nSeus presets, seus backups e as configurações já aplicadas são mantidos.",
+                        "Continuar", option):
+            return
+        names = names if option.isChecked() else []
+        if not self.ask("Confirma a desinstalação?",
+                        "Será removido: " + ", ".join([uninstall.PACKAGE, *names])
+                        + ".\n\nSua senha será pedida e o programa será fechado no final.", "Desinstalar"):
+            return
+        self.start_task("Desinstalando…", self.uninstalled, uninstall.remove, names,
+                        on_error=lambda reason: self.home_banner.announce(reason, ok=False))
+
+    def uninstalled(self, _):
+        self.ask("Configurador desinstalado", "O programa será fechado agora.")
+        QTimer.singleShot(0, QApplication.instance().quit)
 
     def closeEvent(self, event):
         if self.task is not None:
