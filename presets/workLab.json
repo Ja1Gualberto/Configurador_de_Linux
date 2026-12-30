@@ -402,12 +402,6 @@
       "repository": "cachyos-extra-v3"
     },
     {
-      "name": "blender",
-      "version": "17:5.3.1-2",
-      "origin": "repository",
-      "repository": "extra"
-    },
-    {
       "name": "blosc",
       "version": "1.21.7-1.1",
       "origin": "repository",
