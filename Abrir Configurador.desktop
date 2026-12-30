@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Abrir Configurador
+Comment=Instala na primeira vez e abre o Configurador de Linux
+Exec=bash -c "exec bash \\"\\$(dirname -- \\"\\$1\\")/packaging/abrir.sh\\"" abrir %k
+Icon=preferences-system
+Terminal=false

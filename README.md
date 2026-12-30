@@ -6,6 +6,11 @@ Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplic
 
 ## Instalar e abrir o configurador
 
+**Jeito simples (CachyOS ou Arch com KDE):** baixe o projeto (no GitHub,
+**Code → Download ZIP**), extraia e dê dois cliques em **Abrir Configurador**.
+Na primeira vez abre uma janela que pede sua senha e instala o programa; depois
+ele abre direto, por esse arquivo ou pelo menu de aplicativos.
+
 Para instalar programas de um preset, construa e instale o
 [pacote nativo](packaging/README.md), que inclui o lançador
 `configurador-linux` e as ações PolicyKit. A GUI deve rodar como usuário comum.
