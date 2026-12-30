@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "profile": "Wagner",
+  "profile": "workerlabv2",
   "base": null,
   "environment": {
     "distribution": "arch",

@@ -118,9 +118,9 @@ computador de origem, espere o seguinte:
 - disposição dos monitores e dispositivos de áudio dependem do mesmo hardware;
   painéis de telas inexistentes ficam de fora.
 
-## Preset incluído: Wagner
+## Preset incluído: workerlabv2
 
-[`presets/Wagner.json`](presets/Wagner.json) vem de um Arch Linux com KDE Plasma
+[`presets/workerlabv2.json`](presets/workerlabv2.json) vem de um Arch Linux com KDE Plasma
 e traz preferências, papel de parede e 78 programas. Em uma VM Arch, os 63 dos
 repositórios ficaram instalados; os 15 externos (VS Code, Chrome, Zen e outros)
 não são instalados. Áudio, disposição dos monitores, navegador padrão e o tema de
