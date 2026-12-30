@@ -337,6 +337,8 @@ class Busy(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(40, 40, 40, 40)
         layout.addStretch(1)
+        layout.addWidget(logo(96), 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addSpacing(10)
         self.message = _label("", "title", wrap=True)
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.message)
