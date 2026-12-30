@@ -21,8 +21,8 @@ O repositório é privado: o link só funciona com uma conta que tenha acesso.
 **Instalador pronto:** em [Releases](https://github.com/Ja1Gualberto/Configurador_de_Linux/releases/latest), baixe
 `Configurador-de-Linux-<versão>.tar.gz`, extraia e dê dois cliques em
 **Instalar Configurador** (no KDE, escolha **Executar**). Não precisa construir
-nada. Se faltar o Python ou outra dependência, o instalador mostra a lista e
-pergunta se pode instalar. Cada instalador vale para a versão do Python com que foi gerado.
+nada: uma janela mostra o que será instalado, inclusive o Python ou outra
+dependência que faltar, pede a senha e abre o programa no final. Cada instalador vale para a versão do Python com que foi gerado.
 
 **A partir do código (CachyOS ou Arch com KDE):**
 

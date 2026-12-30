@@ -48,3 +48,6 @@ O resultado, `dist/Configurador-de-Linux-<versão>.tar.gz`, contém um único
 executável com o pacote nativo dentro. `dist/` não entra no Git: anexe o arquivo
 a uma versão em **Releases** no GitHub. Gere de novo quando o código mudar ou
 quando o Arch trocar a versão do Python.
+
+A janela (`instalador.qml`) usa o `qml6`, que vem com o Plasma e dispensa o
+Python. Sem ele, ou se a instalação falhar, o instalador oferece o terminal.
