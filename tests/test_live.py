@@ -4,6 +4,7 @@ import io
 import json
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import patch
 import sys
 import tempfile
 import time
@@ -405,6 +406,17 @@ class GalleryTests(unittest.TestCase):
                 self.assertEqual(len(window.gallery.cards), 4)
                 window.gallery.use(good.resolved)
                 self.assertEqual(window.pages.currentIndex(), window.apply_index)
+                # Atualizar parte da galeria; de pasta somente leitura, trabalha numa cópia.
+                window.update_from_gallery(good.path)
+                while window.task:
+                    app.processEvents()
+                self.assertEqual(window.update_target[0], good.path)
+                with patch("configurador_linux.gui.os.access", return_value=False):
+                    window.update_from_gallery(good.path)
+                while window.task:
+                    app.processEvents()
+                self.assertEqual(window.update_target[0].parent, window.destination.presets)
+                self.assertEqual(window.pages.currentIndex(), 1)
             finally:
                 window.close()
 

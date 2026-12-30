@@ -391,8 +391,6 @@ def build_home(window, report):
     section("SALVAR")
     window.select = entry("Selecionar itens →", "document-save", pixmap.SP_DialogSaveButton,
                           window.start_new_capture, "Escolher o que entra em um preset novo", "primary")
-    window.recapture_btn = entry("Atualizar preset existente…", "document-edit", pixmap.SP_FileDialogDetailedView,
-                                 window.open_recapture, "Comparar um preset salvo com o sistema atual")
     section("APLICAR")
     entry("Galeria de presets", "view-preview", pixmap.SP_DesktopIcon, window.open_gallery,
           "Ver a aparência e o conteúdo dos presets disponíveis")

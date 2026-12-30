@@ -182,10 +182,11 @@ def add(source, folder, bundled):
 
 
 class Gallery(QWidget):
-    def __init__(self, header, use):
-        """`header` é o cabeçalho da página; `use` recebe o preset escolhido."""
+    def __init__(self, header, use, update, update_file):
+        """`header` é o cabeçalho da página; `use` recebe o preset escolhido e `update`, o caminho
+        do preset a atualizar. `update_file` pede um arquivo de fora da galeria."""
         super().__init__()
-        self.use = use
+        self.use, self.update_preset = use, update
         self.setStyleSheet(CARD_STYLE)
         layout = QVBoxLayout(self)
         layout.addWidget(header)
@@ -193,7 +194,13 @@ class Gallery(QWidget):
         layout.addWidget(self.banner)
         self.folder_label = QLabel()
         self.folder_label.setWordWrap(True)
-        layout.addWidget(self.folder_label)
+        row = QHBoxLayout()
+        layout.addLayout(row)
+        row.addWidget(self.folder_label, 1)
+        self.update_file_btn = QPushButton("Atualizar um arquivo do computador…")
+        self.update_file_btn.setToolTip("Escolher um preset .json salvo fora da galeria e atualizá-lo")
+        self.update_file_btn.clicked.connect(lambda _=False: update_file())
+        row.addWidget(self.update_file_btn)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -240,5 +247,13 @@ class Gallery(QWidget):
             button.setObjectName("primary")
             button.setToolTip("Abre a prévia; nada é aplicado sem a sua autorização.")
             button.clicked.connect(lambda _=False, chosen=entry.resolved: self.use(chosen))
-            details.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+            actions = QHBoxLayout()
+            details.addLayout(actions)
+            actions.addWidget(button)
+            update = QPushButton("Atualizar com este computador…")
+            update.setObjectName("update")
+            update.setToolTip("Refaz este preset com o estado atual; você revisa antes de salvar.")
+            update.clicked.connect(lambda _=False, path=entry.path: self.update_preset(path))
+            actions.addWidget(update)
+            actions.addStretch(1)
         return card

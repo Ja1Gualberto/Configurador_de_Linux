@@ -152,7 +152,8 @@ class Window(QMainWindow):
             "Galeria de presets",
             "Veja como cada preset se parece e o que ele traz. Escolher um só abre a prévia.",
             ("← Voltar", lambda: self.pages.setCurrentIndex(0)),
-            ("Adicionar preset…", self.choose_preset_to_add)), self.show_import)
+            ("Adicionar preset…", self.choose_preset_to_add)), self.show_import,
+            self.update_from_gallery, self.open_recapture)
         self.pages.addWidget(self.gallery)
         self.loading = LoadingScreen(services.STEPS)
         self.pages.addWidget(self.loading)
@@ -337,14 +338,35 @@ class Window(QMainWindow):
             f"Preset efetivo composto ({len(resolved.chain)} camada(s)); "
             f"{len(preset['programs'])} programa(s) disponíveis.")
 
+    def _can_recapture(self):
+        if self.inventory is not None and self.inventory.environment.supported:
+            return True
+        self.statusBar().showMessage("Atualize o diagnóstico em um ambiente suportado antes de recapturar.")
+        return False
+
+    def recapture(self, path):
+        self.start_task("Carregando preset para recaptura…", self.prepare_recapture,
+                        lambda p: (p, *storage.load_raw(p)), Path(path))
+
     def open_recapture(self):
-        if self.inventory is None or not self.inventory.environment.supported:
-            self.statusBar().showMessage("Atualize o diagnóstico em um ambiente suportado antes de recapturar.")
+        if not self._can_recapture():
             return
-        name, _ = QFileDialog.getOpenFileName(self, "Selecionar preset para atualizar", str(Path.home()), "Preset (*.json)")
+        name, _ = QFileDialog.getOpenFileName(self, "Selecionar preset para atualizar", str(Path.home()),
+                                              "Preset (*.json)")
         if name:
-            self.start_task("Carregando preset para recaptura…", self.prepare_recapture,
-                            lambda p: (p, *storage.load_raw(p)), Path(name))
+            self.recapture(name)
+
+    def update_from_gallery(self, path):
+        if not self._can_recapture():
+            return
+        if not os.access(path.parent, os.W_OK):
+            # Os presets do pacote instalado são somente leitura: atualiza-se uma cópia do usuário.
+            try:
+                path = gallery.add(path, self.destination.presets, self.gallery_bundled)
+            except (Invalid, OSError) as error:
+                self.statusBar().showMessage(f"Não foi possível copiar o preset: {error}")
+                return
+        self.recapture(path)
 
     def prepare_recapture(self, loaded):
         path, doc, raw = loaded
