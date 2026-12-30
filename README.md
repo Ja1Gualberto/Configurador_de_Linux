@@ -4,7 +4,7 @@
 
 Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplicar configurações por presets, com foco inicial em Arch Linux e CachyOS com KDE Plasma.
 
-**Versão 1.1.0:** captura, exporta, aplica e recupera preferências (incluindo painéis, widgets, regras de janelas, monitores, áudio e telas de bloqueio e login, com os [limites documentados](docs/validation/ETAPA_5.md)), e instala programas selecionados via pacman e, na cobertura documentada, via yay/AUR. O foco é Arch Linux e CachyOS com Plasma 6/Wayland x86_64.
+**Versão 1.2.0:** captura, exporta, aplica e recupera preferências (incluindo painéis, widgets, regras de janelas, monitores, áudio e telas de bloqueio e login, com os [limites documentados](docs/validation/ETAPA_5.md)), e instala programas selecionados via pacman e, na cobertura documentada, via yay/AUR. O foco é Arch Linux e CachyOS com Plasma 6/Wayland x86_64.
 
 **[⬇ Baixar o projeto (ZIP)](https://github.com/Ja1Gualberto/Configurador_de_Linux/archive/refs/heads/main.zip)** · depois de extrair, dê dois
 cliques em **Abrir Configurador** ([passo a passo](#instalar-e-abrir-o-configurador)).

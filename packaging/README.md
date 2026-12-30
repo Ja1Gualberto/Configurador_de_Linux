@@ -17,8 +17,8 @@ Em uma máquina em que se deseja instalar o produto, revise o pacote e então
 autorize explicitamente a instalação nativa:
 
 ```bash
-pacman -Qlp ./configurador-linux-1.1.0-1-any.pkg.tar.zst
-sudo pacman -U ./configurador-linux-1.1.0-1-any.pkg.tar.zst
+pacman -Qlp ./configurador-linux-1.2.0-1-any.pkg.tar.zst
+sudo pacman -U ./configurador-linux-1.2.0-1-any.pkg.tar.zst
 ```
 
 O formato de compressão é o configurado no `makepkg`; os comandos consideram
