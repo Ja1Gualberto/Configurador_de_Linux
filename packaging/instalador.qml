@@ -107,6 +107,11 @@ ApplicationWindow {
         spacing: 14
 
         Item { Layout.fillHeight: true; visible: !list.visible }
+        Image {
+            source: "logo.svg" // gravado por instalador.sh ao lado desta janela
+            sourceSize: Qt.size(72, 72)
+            Layout.alignment: Qt.AlignHCenter
+        }
         Label {
             text: window.heading
             textFormat: Text.PlainText

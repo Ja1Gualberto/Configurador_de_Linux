@@ -3,6 +3,6 @@ Type=Application
 Name=Configurador de Linux
 Comment=Capture, revise e aplique presets do KDE Plasma
 Exec=configurador-linux
-Icon=preferences-system
+Icon=org.configuradorlinux.Application
 Terminal=false
 Categories=Settings;System;

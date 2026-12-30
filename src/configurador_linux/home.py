@@ -1,5 +1,7 @@
 """Tela inicial: menu lateral recolhível, resumo no topo e diagnóstico no restante."""
 
+from pathlib import Path
+
 from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
@@ -25,9 +27,20 @@ STYLE = """
 #cardValue { font-size: 18px; font-weight: bold; }
 """
 
-EXPANDED, COLLAPSED = 250, 56
+EXPANDED, COLLAPSED = 284, 56
 
 CARDS = (("system", "Sistema"), ("desktop", "Plasma"), ("preferences", "Preferências"), ("packages", "Pacotes"))
+
+
+def app_icon():
+    return QIcon(str(Path(__file__).with_name("icon.svg")))
+
+
+def logo(size):
+    label = QLabel()
+    label.setPixmap(app_icon().pixmap(size, size))
+    label.setFixedSize(size, size)
+    return label
 
 
 def _label(text, name="", wrap=False):
@@ -61,6 +74,8 @@ class Sidebar(QFrame):
         self.toggle.setFixedWidth(COLLAPSED - 20)
         self.toggle.clicked.connect(self.flip)
         header.addWidget(self.toggle)
+        self.logo = logo(28)
+        header.addWidget(self.logo)
         header.addWidget(self._text(_label("Configurador de Linux", "appName")), 1)
         self._describe()
 
@@ -133,6 +148,7 @@ class Sidebar(QFrame):
     def flip(self):
         self.collapsed = not self.collapsed
         self._describe()
+        self.logo.setVisible(not self.collapsed)
         if not self.collapsed:
             for widget, text in self.texts:
                 widget.setText(text)
@@ -251,6 +267,8 @@ class LoadingScreen(QWidget):
         outer.addWidget(column, 0, Qt.AlignmentFlag.AlignCenter)
         layout = QVBoxLayout(column)
         layout.setSpacing(6)
+        layout.addWidget(logo(96), 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addSpacing(10)
         self.title = _label("", "title")
         layout.addWidget(self.title)
         layout.addWidget(_label("Somente leitura: nada está sendo alterado.", wrap=True))

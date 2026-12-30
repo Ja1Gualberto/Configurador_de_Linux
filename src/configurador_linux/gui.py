@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from . import application, comparison, gallery, git_history, profiles, programs, references, services, storage, uninstall
 from .core import Selection
 from .gui_packages import PackageWorkflow
-from .home import Banner, Busy, LoadingScreen, StepBar, build_home, fade_over, fill_cards, page_header
+from .home import Banner, Busy, LoadingScreen, StepBar, app_icon, build_home, fade_over, fill_cards, page_header
 from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
@@ -893,6 +893,9 @@ def main():
         print("Execute como usuário comum.", file=sys.stderr)
         return 1
     app = QApplication(sys.argv)
+    # O Plasma associa a janela ao atalho instalado por este nome.
+    app.setDesktopFileName("org.configuradorlinux.Application")
+    app.setWindowIcon(app_icon())
     window = Window()
     window.show()
     return app.exec()

@@ -1,3 +1,5 @@
+<img src="src/configurador_linux/icon.svg" alt="Logo do Configurador de Linux" width="140">
+
 # Configurador de Linux
 
 Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplicar configurações por presets, com foco inicial em Arch Linux e CachyOS com KDE Plasma.

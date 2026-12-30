@@ -115,6 +115,9 @@ install_window() {
     cat >"$work/window.qml" <<'QML'
 @QML@
 QML
+    cat >"$work/logo.svg" <<'SVG'
+@LOGO@
+SVG
     show loading "Verificando o sistema…"
     exec {events}< <(QML_XHR_ALLOW_FILE_READ=1 QT_FORCE_STDERR_LOGGING=1 QT_MESSAGE_PATTERN='%{message}' \
         QT_LOGGING_RULES='' exec qml6 "$work/window.qml" -- "$work/state" 2>&1)

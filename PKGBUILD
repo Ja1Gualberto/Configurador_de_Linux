@@ -33,4 +33,6 @@ package() {
         "$pkgdir/usr/share/polkit-1/actions/org.configuradorlinux.packages.policy"
     install -Dm644 "$startdir/packaging/integrations/org.configuradorlinux.Application.desktop" \
         "$pkgdir/usr/share/applications/org.configuradorlinux.Application.desktop"
+    install -Dm644 "$startdir/src/configurador_linux/icon.svg" \
+        "$pkgdir/usr/share/icons/hicolor/scalable/apps/org.configuradorlinux.Application.svg"
 }
