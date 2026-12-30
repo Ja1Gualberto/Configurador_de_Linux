@@ -5,6 +5,7 @@ set -euo pipefail
 
 SHA256=@SHA256@
 PYTHON=@PYTHON@
+DEPENDS=(@DEPENDS@)
 self=$(readlink -f -- "${BASH_SOURCE[0]}")
 
 finish() {
@@ -13,15 +14,42 @@ finish() {
     if ((status != 0)); then
         echo
         echo "A instalação não terminou. Leia a mensagem acima."
-        echo "Se o pacman não encontrou algum pacote, atualize o sistema, reinicie e tente de novo."
         read -r -p "Pressione Enter para fechar." || true
     fi
+}
+
+confirm() {
+    local answer
+    read -r -p "$1 [S/n] " answer || return 1
+    [[ ${answer,,} == @(|s|sim|y|yes) ]]
+}
+
+# Conferir o que o programa precisa e oferecer a instalação do que faltar.
+ensure_dependencies() {
+    local missing
+    mapfile -t missing < <(pacman -T "${DEPENDS[@]}")
+    ((${#missing[@]})) || return 0
+    echo "Para funcionar, o Configurador precisa destes programas, que não estão instalados:"
+    printf '  - %s\n' "${missing[@]}"
+    echo
+    if ! confirm "Instalar agora?"; then
+        echo "Sem eles o Configurador não funciona. Nada foi instalado."
+        exit 1
+    fi
+    sudo pacman -S --needed --asdeps "${missing[@]}" && return 0
+    echo
+    echo "Não deu certo. O mais comum é a lista de pacotes do sistema estar desatualizada."
+    if ! confirm "Atualizar o sistema inteiro e tentar de novo?"; then
+        exit 1
+    fi
+    sudo pacman -Syu --needed --asdeps "${missing[@]}"
 }
 
 install_app() {
     trap finish EXIT
     echo "Configurador de Linux: instalação"
     echo
+    ensure_dependencies
     local here
     here=$(/usr/bin/python -I -c 'import sys; print("%d.%d" % sys.version_info[:2])')
     if [[ $here != "$PYTHON" ]]; then

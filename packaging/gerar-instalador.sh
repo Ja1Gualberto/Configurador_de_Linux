@@ -18,9 +18,12 @@ version=${name%%-*}
 digest=$(sha256sum -- "$package" | cut -d' ' -f1)
 python=$(/usr/bin/python -I -c 'import sys; print("%d.%d" % sys.version_info[:2])')
 
+# A lista de dependências vem do próprio pacote, para não divergir do PKGBUILD.
+depends=$(bsdtar -xOf "$package" .PKGINFO | sed -n 's/^depend = //p' | tr '\n' ' ')
+
 mkdir -p -- "$root/dist" "$build/release"
 installer="$build/release/Instalar Configurador"
-sed "s/@SHA256@/$digest/; s/@PYTHON@/$python/" "$root/packaging/instalador.sh" >"$installer"
+sed "s/@SHA256@/$digest/; s/@PYTHON@/$python/; s/@DEPENDS@/${depends% }/" "$root/packaging/instalador.sh" >"$installer"
 cat -- "$package" >>"$installer"
 chmod 755 "$installer"
 
