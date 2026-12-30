@@ -47,7 +47,7 @@ Comparação com referência e histórico Git ficam em **Avançado**.
 
 ### Salvar um preset
 
-1. Clique em **Selecionar itens**. Os programas que você instalou já vêm
+1. Clique em **Salvar novo preset**. Os programas que você instalou já vêm
    marcados; as dependências ficam ocultas até você pedir, e as preferências
    começam desmarcadas. Há opções para marcar tudo ou uma seção inteira.
 2. Para pacotes externos, confirme AUR somente se conhece a procedência.

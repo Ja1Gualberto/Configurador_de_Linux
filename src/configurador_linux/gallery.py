@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QStyle, QVBoxLayout, QWidget
 
 from . import profiles, storage
 from .home import Banner
@@ -200,12 +200,16 @@ class Gallery(QWidget):
         self.update_file_btn = QPushButton("Atualizar arquivo…")
         self.update_file_btn.setToolTip("Escolher um preset .json salvo fora da galeria e atualizá-lo")
         self.update_file_btn.clicked.connect(lambda _=False: update_file())
+        self.update_file_btn.setIcon(self._pencil())
         row.addWidget(self.update_file_btn)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         layout.addWidget(self.scroll, 1)
         self.cards = []
+
+    def _pencil(self):
+        return QIcon.fromTheme("document-edit", self.style().standardIcon(QStyle.StandardPixmap.SP_FileIcon))
 
     def show_entries(self, added, entries):
         note = f"Os presets que você adicionar ficam em {added}"
@@ -252,6 +256,7 @@ class Gallery(QWidget):
             actions.addWidget(button)
             update = QPushButton("Atualizar")
             update.setObjectName("update")
+            update.setIcon(self._pencil())
             update.setToolTip("Refaz este preset com o estado atual; você revisa antes de salvar.")
             update.clicked.connect(lambda _=False, path=entry.path: self.update_preset(path))
             actions.addWidget(update)

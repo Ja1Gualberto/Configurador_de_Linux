@@ -389,7 +389,7 @@ def build_home(window, report):
     section, entry = sidebar.section, sidebar.entry
 
     section("SALVAR")
-    window.select = entry("Selecionar itens →", "document-save", pixmap.SP_DialogSaveButton,
+    window.select = entry("Salvar novo preset →", "document-save", pixmap.SP_DialogSaveButton,
                           window.start_new_capture, "Escolher o que entra em um preset novo", "primary")
     section("APLICAR")
     entry("Galeria de presets", "view-preview", pixmap.SP_DesktopIcon, window.open_gallery,
