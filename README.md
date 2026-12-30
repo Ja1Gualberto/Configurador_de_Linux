@@ -4,11 +4,23 @@ Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplic
 
 **Versão 1.1.0:** captura, exporta, aplica e recupera preferências (incluindo painéis, widgets, regras de janelas, monitores, áudio e telas de bloqueio e login, com os [limites documentados](docs/validation/ETAPA_5.md)), e instala programas selecionados via pacman e, na cobertura documentada, via yay/AUR. O foco é Arch Linux e CachyOS com Plasma 6/Wayland x86_64.
 
+**[⬇ Baixar o projeto (ZIP)](https://github.com/Ja1Gualberto/Configurador_de_Linux/archive/refs/heads/main.zip)** · depois de extrair, dê dois
+cliques em **Abrir Configurador** ([passo a passo](#instalar-e-abrir-o-configurador)).
+O repositório é privado: o link só funciona com uma conta que tenha acesso.
+
+![Tela inicial do Configurador de Linux](docs/images/inicio.png)
+
+| Selecionar o que salvar | Galeria de presets |
+|---|---|
+| ![Tela de seleção](docs/images/selecao.png) | ![Galeria de presets](docs/images/galeria.png) |
+| **Aplicar um preset** | **Instalar programas** |
+| ![Tela de aplicação](docs/images/aplicar.png) | ![Tela de instalação de programas](docs/images/instalar.png) |
+
 ## Instalar e abrir o configurador
 
 **Jeito simples (CachyOS ou Arch com KDE):**
 
-1. Baixe o projeto (no GitHub, **Code → Download ZIP**) e extraia.
+1. [Baixe o ZIP do projeto](https://github.com/Ja1Gualberto/Configurador_de_Linux/archive/refs/heads/main.zip) e extraia.
 2. Dê dois cliques em **Abrir Configurador** e, se o KDE perguntar, escolha **Executar**.
 3. Na primeira vez abre uma janela de terminal: confirme, digite sua senha e
    aceite a instalação. O programa abre em seguida.
