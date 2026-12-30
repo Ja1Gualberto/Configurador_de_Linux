@@ -132,6 +132,8 @@ class PackageWorkflow:
         for key, _ in CARDS:
             self.cards[key].setText(str(len(groups[key])))
         self.items.clear()
+        # O tema do KDE anima a abertura e, ao preencher a tela recém-aberta, os itens ficam sem pintura.
+        self.items.setAnimated(False)
         for key, title, expanded in GROUPS:
             if not groups[key]:
                 continue
@@ -177,6 +179,7 @@ class PackageWorkflow:
         self.aur_names.clear()
         self.aur_names.addItems([item.name for item in plan.items if item.status == "aur"])
         self.back()
+        self.host.statusBar().showMessage("Consulta concluída. Confira antes de autorizar.")
 
     def back(self):
         self.recipe = self.artifact = None
