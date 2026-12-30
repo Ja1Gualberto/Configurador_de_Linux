@@ -6,40 +6,85 @@ Projeto de uma aplicação de pós-instalação para capturar, revisar e reaplic
 
 ## Instalar e abrir o configurador
 
-**Jeito simples (CachyOS ou Arch com KDE):** baixe o projeto (no GitHub,
-**Code → Download ZIP**), extraia e dê dois cliques em **Abrir Configurador**.
-Na primeira vez abre uma janela que pede sua senha e instala o programa; depois
-ele abre direto, por esse arquivo ou pelo menu de aplicativos.
+**Jeito simples (CachyOS ou Arch com KDE):**
 
-Para instalar programas de um preset, construa e instale o
-[pacote nativo](packaging/README.md), que inclui o lançador
-`configurador-linux` e as ações PolicyKit. A GUI deve rodar como usuário comum.
+1. Baixe o projeto (no GitHub, **Code → Download ZIP**) e extraia.
+2. Dê dois cliques em **Abrir Configurador** e, se o KDE perguntar, escolha **Executar**.
+3. Na primeira vez abre uma janela de terminal: confirme, digite sua senha e
+   aceite a instalação. O programa abre em seguida.
 
-Para testar a interface a partir do checkout, sem instalar as integrações
-administrativas, use na raiz do projeto com Python 3.11+ e PySide6 6.6+ da série 6:
+Depois disso ele abre direto, por esse arquivo ou pelo menu de aplicativos. Se a
+pasta tiver uma versão diferente da instalada, o mesmo clique oferece instalá-la.
+Atualize o sistema antes (`sudo pacman -Syu`) se o pacman não encontrar pacotes.
+
+Para instalar à mão, veja o [pacote nativo](packaging/README.md), que inclui o
+lançador `configurador-linux` e as ações PolicyKit. A interface roda como
+usuário comum. Para testá-la a partir do checkout, sem instalar as integrações
+administrativas (e, portanto, sem instalar programas), use Python 3.11+ e
+PySide6 6.6+ da série 6:
 
 ```bash
 PYTHONPATH=src python -m configurador_linux
 ```
 
-1. Confira a distribuição, a sessão, as ferramentas e os avisos no diagnóstico.
-2. Selecione preferências (cores, fontes, papel de parede, painéis, monitores, áudio etc.) ou programas. Os programas instalados por você já vêm marcados; as dependências ficam ocultas até você pedir, e as preferências começam desmarcadas. O papel de parede selecionado vai dentro do preset. Para pacotes externos, confirme AUR somente se conhece a procedência.
-3. Revise os valores, os programas e a miniatura da imagem, quando houver. Confirme a revisão e escolha um **arquivo `.json` novo** para exportar.
+## Como usar
 
-O preset contém apenas a seleção. Temas e fontes são referenciados pelo valor local; as imagens de papel de parede selecionadas, do sistema ou do usuário, vão dentro do manifesto. A ferramenta não publica o arquivo.
+Ao abrir, uma tela de carregamento mostra o diagnóstico do computador. A tela
+inicial tem um menu lateral recolhível, um resumo do sistema e o diagnóstico.
+Comparação com referência e histórico Git ficam em **Avançado**.
 
-Para aplicar, use **Importar para aplicar…**, selecione preferências, gere a
-prévia e autorize individualmente as mudanças. O relatório indica o backup
-privado, que pode ser aberto em **Recuperar backup…**. Veja os
-[limites da aplicação e da recuperação](docs/validation/ETAPA_2.md).
+### Salvar um preset
 
-Para instalar programas, inclua-os na seleção (há um botão para marcar todos). Acima de
-200 programas, a instalação é dividida em lotes, cada um com sua própria autorização.
-A GUI mostra o lote oficial
-do pacman e, no AUR, separa revisão da receita, construção sem root e
-autorização do artefato. Após verificar os programas selecionados, a GUI
-pode gerar a prévia das preferências. Consulte os
-[limites da primeira versão](docs/validation/ETAPA_3.md).
+1. Clique em **Selecionar itens**. Os programas que você instalou já vêm
+   marcados; as dependências ficam ocultas até você pedir, e as preferências
+   começam desmarcadas. Há opções para marcar tudo ou uma seção inteira.
+2. Para pacotes externos, confirme AUR somente se conhece a procedência.
+3. Revise os valores, dê um nome ao preset e exporte. O nome vira o nome do
+   arquivo; se já existir, recebe um número (`nome1.json`, `nome2.json`…).
+
+O preset contém apenas a seleção. Temas e fontes são referenciados pelo nome, e
+os arquivos deles não vão junto; as imagens de papel de parede selecionadas vão
+dentro do preset. A ferramenta não publica o arquivo.
+
+### Aplicar um preset
+
+Escolha um preset na **Galeria de presets**, que mostra uma prévia e a descrição
+de cada um, ou use **Importar para aplicar…**. Na tela de aplicação, marque
+preferências, programas ou ambos, com um botão para marcar cada grupo. Nada muda
+antes da sua autorização.
+
+- **Programas:** acima de 200, a instalação é dividida em lotes, cada um com sua
+  própria autorização. A tela mostra o que será instalado, o que já existe e o
+  que precisa de atenção.
+- **Pacman:** quando há mais de um provedor para uma dependência, vale a opção
+  padrão dele. Um programa em conflito com algo instalado fica de fora, sem
+  remover nada, e os demais seguem.
+- **AUR:** revisão da receita, construção sem root e autorização do artefato são
+  etapas separadas. Várias receitas ficam fora da [cobertura](docs/validation/ETAPA_3.md).
+- **Preferências:** ficam bloqueadas enquanto houver programa marcado e não
+  confirmado. Se algum não puder ser instalado, aplique as preferências em uma
+  segunda passada, sem programas marcados.
+
+A aplicação das preferências gera um backup privado, que pode ser aberto em
+**Recuperar backup…**. A instalação de programas não tem reversão automática.
+Veja os [limites da aplicação e da recuperação](docs/validation/ETAPA_2.md).
+
+## Preset incluído: workLab
+
+[`presets/workLab.json`](presets/workLab.json) traz preferências e 1664
+programas de um ambiente CachyOS com KDE Plasma e três monitores. Ele foi testado
+em uma VM CachyOS com um monitor, antes da retirada do Blender da lista. Fora do
+computador de origem, espere o seguinte:
+
+- programas externos (VS Code, Chrome, AnyDesk, Figma, Antigravity, Unity Hub)
+  não são instalados, e pacotes de origem desconhecida podem ficar de fora;
+- `cachyos-gnome-settings` conflita com as configurações do KDE;
+- o esquema de cores `CosmicCustomDark` precisa ser copiado à parte para
+  `~/.local/share/color-schemes/`;
+- disposição dos monitores e dispositivos de áudio dependem do mesmo hardware;
+  painéis de telas inexistentes ficam de fora.
+
+## Desenvolvimento e validação
 
 - [Preparar o laboratório QEMU](experiments/vms/README.md).
 - [Matriz, resultados e limites da etapa 0](docs/validation/ETAPA_0.md).
@@ -61,6 +106,8 @@ pode gerar a prévia das preferências. Consulte os
 
 ```text
 .
+├── Abrir Configurador.desktop  # Instala e abre com dois cliques
+├── PKGBUILD       # Pacote nativo
 ├── README.md
 ├── AGENTS.md
 ├── CLAUDE.md
@@ -69,9 +116,10 @@ pode gerar a prévia das preferências. Consulte os
 ├── PLANO_DE_IMPLEMENTACAO.md
 ├── docs/          # Documentação complementar
 ├── experiments/   # Laboratório e provas de aceitação em VMs
-├── src/           # Aplicação de captura
+├── presets/       # Presets incluídos no projeto
+├── src/           # Aplicação
 ├── tests/         # Testes isolados do produto e do laboratório
-└── packaging/     # Futuro empacotamento e integrações de instalação
+└── packaging/     # Integrações de instalação e o lançador
 ```
 
 `experiments/gui/` contém a prova isolada da etapa 0; a interface do produto está em `src/configurador_linux/gui.py`.
