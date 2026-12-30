@@ -18,7 +18,12 @@ O repositório é privado: o link só funciona com uma conta que tenha acesso.
 
 ## Instalar e abrir o configurador
 
-**Jeito simples (CachyOS ou Arch com KDE):**
+**Instalador pronto:** em [Releases](https://github.com/Ja1Gualberto/Configurador_de_Linux/releases/latest), baixe
+`Configurador-de-Linux-<versão>.tar.gz`, extraia e dê dois cliques em
+**Instalar Configurador** (no KDE, escolha **Executar**). Não precisa construir
+nada. Cada instalador vale para a versão do Python com que foi gerado.
+
+**A partir do código (CachyOS ou Arch com KDE):**
 
 1. [Baixe o ZIP do projeto](https://github.com/Ja1Gualberto/Configurador_de_Linux/archive/refs/heads/main.zip) e extraia.
 2. Dê dois cliques em **Abrir Configurador** e, se o KDE perguntar, escolha **Executar**.

@@ -35,3 +35,16 @@ Não armazenar pacotes binários, artefatos AUR ou conjuntos offline aqui. Não 
 
 Consulte a [validação da etapa 3](../docs/validation/ETAPA_3.md) e o
 [esquema de pastas](../docs/ESTRUTURA.md).
+
+## Instalador para download
+
+Em um Arch/CachyOS atualizado, com as dependências de construção acima:
+
+```bash
+packaging/gerar-instalador.sh
+```
+
+O resultado, `dist/Configurador-de-Linux-<versão>.tar.gz`, contém um único
+executável com o pacote nativo dentro. `dist/` não entra no Git: anexe o arquivo
+a uma versão em **Releases** no GitHub. Gere de novo quando o código mudar ou
+quando o Arch trocar a versão do Python.
