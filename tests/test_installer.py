@@ -15,8 +15,8 @@ echo "EVENT ready"
 for state; do :; done
 last=
 for _ in $(seq 100); do
-    page=$(head -n 1 "$state" 2>/dev/null)
-    text=$(cat "$state" 2>/dev/null)
+    text=$(cat "$state" 2>/dev/null)  # uma leitura só: o arquivo pode mudar entre duas
+    page=$(printf '%s\n' "$text" | head -n 1)
     if [ -n "$page" ] && [ "$text" != "$last" ]; then
         last=$text
         printf '%s\n' "$text" >>"$OUT/pages"
