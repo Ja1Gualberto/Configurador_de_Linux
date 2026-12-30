@@ -67,8 +67,8 @@ antes da sua autorização.
 O botão **Adicionar preset…** da galeria guarda uma cópia de um arquivo seu em
 `~/.local/share/configurador-linux/presets/`, e ele passa a aparecer nela.
 
-Também é na galeria que se atualiza um preset: **Atualizar com este computador…**
-em um dos cartões, ou **Atualizar um arquivo do computador…** para um `.json`
+Também é na galeria que se atualiza um preset: **Atualizar**
+em um dos cartões, ou **Atualizar arquivo…** para um `.json`
 salvo fora dela. Você revisa as diferenças antes de substituir o arquivo.
 
 - **Mirrors:** antes da primeira instalação de cada preset, a mesma autorização
