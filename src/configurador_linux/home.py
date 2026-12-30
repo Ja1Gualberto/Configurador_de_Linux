@@ -305,6 +305,9 @@ class LoadingScreen(QWidget):
         self.animation.start()
 
 
+FULL = 1000  # passos da barra de espera
+
+
 class Busy(QWidget):
     """Cobre a área de páginas enquanto uma tarefa roda, em vez de deixar a tela esmaecida."""
 
@@ -319,12 +322,15 @@ class Busy(QWidget):
         self.message = _label("", "title", wrap=True)
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.message)
-        bar = QProgressBar()
-        bar.setRange(0, 0)  # sem percentual: a duração não é conhecida
-        bar.setTextVisible(False)
-        bar.setFixedWidth(360)
-        layout.addWidget(bar, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, FULL)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedWidth(360)
+        layout.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignHCenter)
         layout.addStretch(1)
+        self.animation = QPropertyAnimation(self.bar, b"value", self)
+        self.animation.finished.connect(self._filled)
+        self.ending = False
         area.installEventFilter(self)
         self.hide()
 
@@ -335,13 +341,33 @@ class Busy(QWidget):
 
     def begin(self, text):
         self.message.setText(text)
+        self.ending = False
+        self.bar.setValue(0)
+        # A duração não é conhecida: a barra avança cada vez mais devagar e só completa no fim.
+        self._fill(FULL * 92 // 100, 20000, QEasingCurve.Type.OutQuart)
         self.setGeometry(self.area.geometry())
         self.show()
         self.raise_()
 
+    def _fill(self, value, duration, curve):
+        self.animation.stop()
+        self.animation.setStartValue(self.bar.value())
+        self.animation.setEndValue(value)
+        self.animation.setDuration(duration)
+        self.animation.setEasingCurve(curve)
+        self.animation.start()
+
     def end(self):
+        """Completar a barra e só então revelar a tela."""
         if self.isHidden():
             return
+        self.ending = True
+        self._fill(FULL, 350, QEasingCurve.Type.InOutCubic)
+
+    def _filled(self):
+        if not self.ending:
+            return
+        self.ending = False
         snapshot = self.grab()
         self.hide()
         fade_over(self.area, snapshot, 250)

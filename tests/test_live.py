@@ -391,6 +391,9 @@ class GalleryTests(unittest.TestCase):
                 while window.task:
                     app.processEvents()
                 self.assertIs(window.pages.currentWidget(), window.gallery)
+                while not window.busy.isHidden() and time.monotonic() < deadline + 10:
+                    app.processEvents()
+                self.assertEqual(window.busy.bar.value(), window.busy.bar.maximum())
                 self.assertTrue(window.busy.isHidden())
                 good, bad = gallery.load(root)
                 self.assertIn("1 painel(is) com 2 widget(s)", good.lines)
