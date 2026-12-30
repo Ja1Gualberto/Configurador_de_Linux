@@ -1,6 +1,6 @@
 """Tela inicial: menu lateral recolhível, resumo no topo e diagnóstico no restante."""
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import QEasingCurve, QEvent, QPropertyAnimation, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QPushButton, QSizePolicy,
@@ -303,6 +303,48 @@ class LoadingScreen(QWidget):
         self.animation.setStartValue(self.bar.value())
         self.animation.setEndValue(self.bar.maximum())
         self.animation.start()
+
+
+class Busy(QWidget):
+    """Cobre a área de páginas enquanto uma tarefa roda, em vez de deixar a tela esmaecida."""
+
+    def __init__(self, parent, area):
+        super().__init__(parent)
+        self.area = area
+        self.setStyleSheet(LOADING_STYLE)
+        self.setAutoFillBackground(True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(40, 40, 40, 40)
+        layout.addStretch(1)
+        self.message = _label("", "title", wrap=True)
+        self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(self.message)
+        bar = QProgressBar()
+        bar.setRange(0, 0)  # sem percentual: a duração não é conhecida
+        bar.setTextVisible(False)
+        bar.setFixedWidth(360)
+        layout.addWidget(bar, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch(1)
+        area.installEventFilter(self)
+        self.hide()
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
+            self.setGeometry(self.area.geometry())
+        return False
+
+    def begin(self, text):
+        self.message.setText(text)
+        self.setGeometry(self.area.geometry())
+        self.show()
+        self.raise_()
+
+    def end(self):
+        if self.isHidden():
+            return
+        snapshot = self.grab()
+        self.hide()
+        fade_over(self.area, snapshot, 250)
 
 
 def fade_over(container, snapshot, duration=400):

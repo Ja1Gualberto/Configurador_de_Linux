@@ -387,9 +387,11 @@ class GalleryTests(unittest.TestCase):
                 window.sidebar.advanced_button.click()
                 self.assertFalse(window.sidebar.advanced_group.isHidden())
                 window.open_gallery(root)
+                self.assertFalse(window.busy.isHidden())
                 while window.task:
                     app.processEvents()
                 self.assertIs(window.pages.currentWidget(), window.gallery)
+                self.assertTrue(window.busy.isHidden())
                 good, bad = gallery.load(root)
                 self.assertIn("1 painel(is) com 2 widget(s)", good.lines)
                 self.assertEqual((good.preview.width(), good.preview.height()), (gallery.WIDTH, gallery.HEIGHT))

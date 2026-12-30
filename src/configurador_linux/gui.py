@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from . import application, comparison, gallery, git_history, profiles, programs, references, services, storage
 from .core import Selection
 from .gui_packages import PackageWorkflow
-from .home import Banner, LoadingScreen, StepBar, build_home, fade_over, fill_cards, page_header
+from .home import Banner, Busy, LoadingScreen, StepBar, build_home, fade_over, fill_cards, page_header
 from .images import decode
 from .kde_apply import Destination
 from .module_specs import ALL_LABELS, MODULE_SPECS, display_value
@@ -95,6 +95,7 @@ class Window(QMainWindow):
         self.resize(1000, 660)
         self.pages = QStackedWidget()
         self.setCentralWidget(self.pages)
+        self.busy = Busy(self, self.pages)
 
         self.report = readonly()
         self.pages.addWidget(build_home(self, self.report))
@@ -569,6 +570,8 @@ class Window(QMainWindow):
     def start_task(self, label, callback, function, *args, progress=None, on_error=None):
         self.pages.setEnabled(False)
         self.statusBar().showMessage(label)
+        if self.pages.currentWidget() is not self.loading:  # o diagnóstico tem tela própria
+            self.busy.begin(label)
         self.task = Task(function, *args)
         if progress is not None:
             # O trabalho roda em outra thread; o sinal entrega as etapas à interface.
@@ -583,6 +586,7 @@ class Window(QMainWindow):
         self.pages.setEnabled(True)
         self.task.deleteLater()
         self.task = None
+        self.busy.end()
         if self.pages.currentWidget() is not self.loading:
             self.focus_home()
         elif self.inventory is None:  # falhou: voltar já, com o erro no rodapé
