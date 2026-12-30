@@ -44,8 +44,9 @@ class Destination:
     def __init__(self, config=None, data=None, state=None, run=adapters.query):
         home = Path.home()
         self.config = config if config is not None else xdg("XDG_CONFIG_HOME", home / ".config")
-        self.images = (data if data is not None else xdg("XDG_DATA_HOME", home / ".local/share")
-                       ) / "configurador-linux" / "wallpapers"
+        product = (data if data is not None else xdg("XDG_DATA_HOME", home / ".local/share")) / "configurador-linux"
+        self.images = product / "wallpapers"
+        self.presets = product / "presets"  # adicionados pelo usuário à galeria
         self.backups = local_state.Backups((state if state is not None else
                                            xdg("XDG_STATE_HOME", home / ".local/state"))
                                           / "configurador-linux" / "backups")

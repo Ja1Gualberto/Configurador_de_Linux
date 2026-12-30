@@ -1,8 +1,9 @@
-"""Galeria dos presets disponíveis: prévia ilustrativa e resumo do conteúdo. Somente leitura."""
+"""Galeria dos presets disponíveis: prévia ilustrativa, resumo do conteúdo e inclusão de novos."""
 
 import base64
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
@@ -10,6 +11,7 @@ from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPat
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from . import profiles, storage
+from .home import Banner
 from .images import decode
 from .module_specs import ALL_LABELS, MODULE_SPECS
 from .security import Invalid
@@ -163,6 +165,22 @@ def load(folder):
     return entries
 
 
+def add(source, folder, bundled):
+    """Copiar um preset validado para a pasta do usuário, sem substituir nenhum; devolve o destino."""
+    source = Path(source)
+    preset = storage.load(source)
+    resolved = storage.load_resolved(source)
+    if preset.get("base"):
+        preset = resolved.effective  # a base não vai junto: guardar já composto
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path, number = folder / f"{source.stem}.json", 0
+    while os.path.lexists(path) or os.path.lexists(bundled / path.name):
+        number += 1
+        path = folder / f"{source.stem}{number}.json"
+    storage.export(path, preset)
+    return path
+
+
 class Gallery(QWidget):
     def __init__(self, header, use):
         """`header` é o cabeçalho da página; `use` recebe o preset escolhido."""
@@ -171,6 +189,8 @@ class Gallery(QWidget):
         self.setStyleSheet(CARD_STYLE)
         layout = QVBoxLayout(self)
         layout.addWidget(header)
+        self.banner = Banner()
+        layout.addWidget(self.banner)
         self.folder_label = QLabel()
         self.folder_label.setWordWrap(True)
         layout.addWidget(self.folder_label)
@@ -180,8 +200,9 @@ class Gallery(QWidget):
         layout.addWidget(self.scroll, 1)
         self.cards = []
 
-    def show_entries(self, folder, entries):
-        self.folder_label.setText(f"Pasta: {folder}" if entries else f"Nenhum preset encontrado em {folder}.")
+    def show_entries(self, added, entries):
+        note = f"Os presets que você adicionar ficam em {added}"
+        self.folder_label.setText(note if entries else f"Nenhum preset ainda. {note}")
         holder = QWidget()
         column = QVBoxLayout(holder)
         column.setSpacing(12)

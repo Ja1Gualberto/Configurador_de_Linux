@@ -152,7 +152,7 @@ class Window(QMainWindow):
             "Galeria de presets",
             "Veja como cada preset se parece e o que ele traz. Escolher um só abre a prévia.",
             ("← Voltar", lambda: self.pages.setCurrentIndex(0)),
-            ("Abrir outra pasta…", self.choose_gallery_folder)), self.show_import)
+            ("Adicionar preset…", self.choose_preset_to_add)), self.show_import)
         self.pages.addWidget(self.gallery)
         self.loading = LoadingScreen(services.STEPS)
         self.pages.addWidget(self.loading)
@@ -266,21 +266,36 @@ class Window(QMainWindow):
         self.selection_mode.setText("Modo: nova captura")
         self.pages.setCurrentIndex(1)
 
-    def open_gallery(self, folder=None):
-        folder = Path(folder or gallery.default_folder())
-        self.start_task("Lendo os presets disponíveis…", self.show_gallery,
-                        lambda path: (path, gallery.load(path)), folder)
+    def open_gallery(self, folder=None, source=None):
+        """Mostrar os presets do projeto (`folder`) e os do usuário, incluindo antes `source`, se houver."""
+        bundled, own = Path(folder or gallery.default_folder()), self.destination.presets
 
-    def choose_gallery_folder(self):
-        name = QFileDialog.getExistingDirectory(self, "Pasta com presets", str(Path.home()))
+        def read():
+            added = gallery.add(source, own, bundled) if source else None
+            return own, gallery.load(bundled) + gallery.load(own), added
+
+        def failed(reason):
+            if source:
+                self.gallery.banner.announce(f"O preset não foi adicionado. {reason}", ok=False)
+            self.statusBar().showMessage(reason)
+
+        self.gallery_bundled = bundled
+        self.gallery.banner.hide()
+        self.start_task("Validando e adicionando o preset…" if source else "Lendo os presets disponíveis…",
+                        self.show_gallery, read, on_error=failed)
+
+    def choose_preset_to_add(self):
+        name, _ = QFileDialog.getOpenFileName(self, "Adicionar preset à galeria", str(Path.home()), "Preset (*.json)")
         if name:
-            self.open_gallery(name)
+            self.open_gallery(self.gallery_bundled, name)
 
     def show_gallery(self, loaded):
-        folder, entries = loaded
-        self.gallery.show_entries(folder, entries)
+        own, entries, added = loaded
+        self.gallery.show_entries(own, entries)
         self.pages.setCurrentWidget(self.gallery)
         self.statusBar().showMessage(f"{len(entries)} preset(s) na galeria.")
+        if added:
+            self.gallery.banner.announce(f"Preset adicionado à galeria: {added.stem}")
 
     def open_preset(self):
         name, _ = QFileDialog.getOpenFileName(self, "Importar preset para revisão", str(Path.home()), "Preset (*.json)")

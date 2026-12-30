@@ -64,6 +64,8 @@ Escolha um preset na **Galeria de presets**, que mostra uma prévia e a descriç
 de cada um, ou use **Importar para aplicar…**. Na tela de aplicação, marque
 preferências, programas ou ambos, com um botão para marcar cada grupo. Nada muda
 antes da sua autorização.
+O botão **Adicionar preset…** da galeria guarda uma cópia de um arquivo seu em
+`~/.local/share/configurador-linux/presets/`, e ele passa a aparecer nela.
 
 - **Mirrors:** antes da primeira instalação de cada preset, a mesma autorização
   escolhe os mirrors mais rápidos (`cachyos-rate-mirrors` no CachyOS,

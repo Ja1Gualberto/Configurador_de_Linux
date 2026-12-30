@@ -393,6 +393,16 @@ class GalleryTests(unittest.TestCase):
                 self.assertIn("1 painel(is) com 2 widget(s)", good.lines)
                 self.assertEqual((good.preview.width(), good.preview.height()), (gallery.WIDTH, gallery.HEIGHT))
                 self.assertTrue(bad.error)
+                # Adicionar copia para a pasta do usuário, numera repetidos e recusa arquivo inválido.
+                for source in (root / "meu-tema.json", root / "meu-tema.json", root / "ruim.json"):
+                    window.open_gallery(root, source)
+                    while window.task:
+                        app.processEvents()
+                own = window.destination.presets
+                self.assertEqual(sorted(path.name for path in own.iterdir()),
+                                 ["meu-tema1.json", "meu-tema2.json"])
+                self.assertIn("não foi adicionado", window.gallery.banner.text())
+                self.assertEqual(len(window.gallery.cards), 4)
                 window.gallery.use(good.resolved)
                 self.assertEqual(window.pages.currentIndex(), window.apply_index)
             finally:
