@@ -4,7 +4,7 @@
 <policyconfig>
   <action id="org.configuradorlinux.install-official">
     <description>Instalar pacotes oficiais e atualizações revisadas</description>
-    <message>Autorize a transação oficial revisada no Configurador de Linux</message>
+    <message>Autorize a transação oficial revisada (e a escolha de mirrors, se indicada) no Configurador de Linux</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

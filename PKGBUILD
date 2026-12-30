@@ -5,7 +5,7 @@ pkgrel=1
 pkgdesc='Captura e aplicação de presets para KDE Plasma'
 arch=('any')
 license=('LicenseRef-Undeclared')
-depends=('python' 'pyside6' 'pacman' 'polkit' 'zstd')
+depends=('python' 'pyside6' 'pacman' 'polkit' 'zstd' 'reflector')
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 optdepends=('plasma-workspace: configuração KDE e esquema de cores'
             'polkit-kde-agent: autorização gráfica na sessão KDE'

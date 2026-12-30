@@ -281,15 +281,23 @@ def _cmd_apply(args, _discover, destination, stdin, out, _err):
             print(f"  [pkg] {item.name}: {item.status} — {item.detail}", file=out)
         aur_items = [item for item in pkg_plan.items if item.status == "aur"]
         batch = pkg_plan
+        mirrors = True  # só antes do primeiro lote
         while batch.transaction:
             print("Transação oficial prevista:", file=out)
             for repo, name, version in batch.transaction:
                 kind = "Atualizar" if name in batch.upgrades else "Instalar"
                 print(f"  {kind} {repo}/{name} {version}", file=out)
-            if not _confirm("Autorizar transação oficial no pacman?", args.allow_official, stdin, out):
+            question = "Autorizar transação oficial no pacman?"
+            if mirrors:
+                question = "Autorizar escolher os mirrors mais rápidos e a transação oficial no pacman?"
+            if not _confirm(question, args.allow_official, stdin, out):
                 errors["Pacman"] = "Transação oficial recusada pelo usuário."
                 break
-            done_rows, warning = programs.install_official(batch)
+            notes = []
+            done_rows, warning = programs.install_official(batch, mirrors=mirrors, notes=notes)
+            mirrors = False
+            for note in notes:
+                print(note, file=out)
             expected = {item.name for item in batch.items if item.status == "oficial"}
             records.update({row.name: row for row in done_rows if row.name in expected})
             if warning:

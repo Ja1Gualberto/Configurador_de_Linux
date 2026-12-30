@@ -1,5 +1,7 @@
 """Telas do fluxo de instalação; as regras ficam em programs.py."""
 
+import functools
+
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLabel, QPlainTextEdit, QPushButton, QTabWidget,
@@ -29,6 +31,7 @@ class PackageWorkflow:
         self.plan = self.recipe = self.artifact = None
         self.records, self.dependency_records, self.errors = {}, (), {}
         self.request, self.installed_now = None, {}
+        self.mirrors_done, self.mirror_notes = False, []
         self.preference_keys = frozenset()
 
         self._build_page(window)
@@ -150,14 +153,15 @@ class PackageWorkflow:
             for repo, name, version in self.plan.transaction:
                 kind = "Atualizar" if name in self.plan.upgrades else "Instalar"
                 QTreeWidgetItem(section, [name, f"{kind} {version} de {repo}"])
-        notes = [*self.plan.warnings, *(f"{key}: {error}" for key, error in self.errors.items())]
+        notes = [*self.plan.warnings, *self.mirror_notes, *(f"{key}: {error}" for key, error in self.errors.items())]
         if self.preference_keys and not programs.can_apply_settings(self.records.values(), self.errors):
             notes.append("As preferências ficam bloqueadas enquanto houver programa selecionado não confirmado. "
                          "Para continuar sem ele, volte à seleção e desmarque-o.")
         self.notice.setText("\n".join(notes))
         self.notice.setVisible(bool(notes))
-        self.allow_official.setText(f"Autorizo os {len(self.plan.transaction)} pacotes desta transação, "
-                                    "incluindo atualizações.")
+        mirrors = "" if self.mirrors_done else "Antes, escolher os mirrors mais rápidos. "
+        self.allow_official.setText(f"{mirrors}Autorizo os {len(self.plan.transaction)} pacotes desta "
+                                    "transação, incluindo atualizações.")
         self.official_box.setVisible(bool(groups["batch"]))
         self.aur_box.setVisible(bool(aur))
 
@@ -165,6 +169,7 @@ class PackageWorkflow:
         self.preference_keys = preferences
         self.request = (preset, selected)
         self.installed_now = {}
+        self.mirrors_done, self.mirror_notes = False, []  # uma vez por preset
         self.host.start_task("Consultando pacman sem alterar o sistema…", self.show_plan,
                              programs.make_plan, self.host.destination, preset, selected)
 
@@ -216,11 +221,14 @@ class PackageWorkflow:
     def official(self):
         if not self.allow_official.isChecked() or not self.install_official_btn.isEnabled():
             return
-        self.host.start_task("Aguardando PolicyKit/pacman. Não interrompa a transação…",
-                             self.official_done, programs.install_official, self.plan)
+        label = ("Aguardando PolicyKit/pacman. Não interrompa a transação…" if self.mirrors_done else
+                 "Aguardando autorização, escolhendo mirrors e instalando. Não interrompa…")
+        self.host.start_task(label, self.official_done, functools.partial(
+            programs.install_official, mirrors=not self.mirrors_done, notes=self.mirror_notes), self.plan)
 
     def official_done(self, result):
         records, warning = result
+        self.mirrors_done = self.mirrors_done or not warning
         self.dependency_records = records
         expected = {item.name for item in self.plan.items if item.status == "oficial"}
         done = {item.name: item for item in records if item.name in expected}

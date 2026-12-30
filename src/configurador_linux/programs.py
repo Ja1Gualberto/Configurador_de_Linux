@@ -237,14 +237,24 @@ def authorize(mode, header, payload=b""):
         reply = {}
     if result.returncode or reply.get("ok") is not True:
         raise Invalid(reply.get("error") or "O instalador administrativo não confirmou a transação.")
+    return str(reply.get("warning") or "")
 
 
-def install_official(plan, auth=authorize, run=adapters.query):
+def install_official(plan, auth=authorize, run=adapters.query, mirrors=False, notes=None):
+    """Instalar o lote; com `mirrors`, o auxiliar escolhe antes os mirrors mais rápidos.
+
+    Avisos que não são falha do lote vão para `notes`.
+    """
     if not plan.targets:
         raise Invalid("Não há transação oficial pronta.")
     problem = ""
     try:
-        auth("official", {"targets": plan.targets, "expected": plan.transaction})
+        header = {"targets": plan.targets, "expected": plan.transaction}
+        if mirrors:
+            header["mirrors"] = True
+        note = auth("official", header)
+        if notes is not None and isinstance(note, str) and note:
+            notes.append(note)
     except Invalid as error:
         problem = str(error)
     try:

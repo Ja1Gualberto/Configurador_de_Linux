@@ -3,6 +3,7 @@
 import argparse
 import io
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import sys
@@ -281,6 +282,43 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaises(Invalid):
             programs.require_installed(records, Mock(return_value="demo 2-1"))
         programs.require_installed(records, Mock(return_value="demo 1-1"))
+
+
+class MirrorTests(unittest.TestCase):
+    def test_fixed_commands_replace_the_list_and_failures_keep_the_old_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            mirrors = Path(folder)
+            current = mirrors / "mirrorlist"
+            current.write_text("Server = https://antigo\n")
+
+            def run(output, fail=False):
+                def call(args, **_):
+                    self.assertEqual(args[0], bridge.REFLECTOR)
+                    Path(args[-1]).write_text(output)
+                    if fail:
+                        raise subprocess.CalledProcessError(1, args)
+                return patch.object(bridge.subprocess, "run", side_effect=call)
+
+            with patch.object(bridge, "MIRROR_DIR", mirrors), patch.object(bridge, "RATE_MIRRORS", "/ausente"):
+                for output, fail in (("Server = https://novo\n", True), ("# vazio\n", False)):
+                    with run(output, fail):
+                        self.assertEqual(bridge.refresh_mirrors(), bridge.MIRRORS_FAILED)
+                    self.assertEqual(current.read_text(), "Server = https://antigo\n")
+                with run("Server = https://novo\n"):
+                    self.assertEqual(bridge.refresh_mirrors(), "")
+            self.assertEqual(current.read_text(), "Server = https://novo\n")
+            self.assertEqual((mirrors / "mirrorlist.configurador-backup").read_text(), "Server = https://antigo\n")
+            self.assertEqual(current.stat().st_mode & 0o777, 0o644)
+
+    def test_mirrors_are_requested_only_when_asked_and_a_warning_is_not_a_failure(self):
+        plan = programs.Plan((programs.Program("demo", "oficial", ""),), ("extra/demo",),
+                             (("extra", "demo", "1-1"),), frozenset(), ())
+        auth, notes = Mock(return_value=bridge.MIRRORS_FAILED), []
+        _, problem = programs.install_official(plan, auth, Mock(return_value="demo 1-1"), True, notes)
+        self.assertEqual((problem, notes), ("", [bridge.MIRRORS_FAILED]))
+        self.assertIs(auth.call_args.args[1]["mirrors"], True)
+        programs.install_official(plan, auth, Mock(return_value="demo 1-1"))
+        self.assertNotIn("mirrors", auth.call_args.args[1])
 
 
 class CliBatchTests(unittest.TestCase):

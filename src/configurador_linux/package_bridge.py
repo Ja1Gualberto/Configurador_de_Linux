@@ -33,6 +33,13 @@ MAX_TAR = 192 * 1024 * 1024
 ENV = {"PATH": "/usr/bin", "HOME": "/root", "LC_ALL": "C", "COLUMNS": "0"}
 
 
+MIRROR_DIR = Path("/etc/pacman.d")
+# Comandos fixos: nada do preset nem do usuário entra na linha de comando.
+RATE_MIRRORS = "/usr/bin/cachyos-rate-mirrors"
+REFLECTOR = "/usr/bin/reflector"
+MIRRORS_FAILED = "Não foi possível atualizar os mirrors; a instalação seguiu com os anteriores."
+
+
 class Refused(ValueError):
     pass
 
@@ -461,6 +468,48 @@ def install_login(doc, stream, config=LOGIN_CONFIG, state=LOGIN_STATE):
     _publish(config, buffer.getvalue().encode("utf-8"))
 
 
+def publish(path, data):
+    temporary = path.with_name("." + path.name + ".configurador")
+    temporary.write_bytes(data)
+    temporary.chmod(0o644)
+    os.replace(temporary, path)
+
+
+def refresh_mirrors():
+    """Escolher os mirrors mais rápidos; falhar aqui nunca impede a instalação.
+
+    Devolve um aviso quando as listas anteriores foram mantidas.
+    """
+    try:
+        previous = {path: path.read_bytes() for path in MIRROR_DIR.glob("*mirrorlist")}
+    except OSError:
+        return MIRRORS_FAILED
+    quiet = {"cwd": "/", "env": ENV, "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+             "stderr": subprocess.DEVNULL, "check": True, "timeout": 300}
+    try:
+        if os.path.exists(RATE_MIRRORS):  # CachyOS: cuida das listas do Arch e do CachyOS
+            subprocess.run([RATE_MIRRORS], **quiet)
+        else:
+            current = MIRROR_DIR / "mirrorlist"
+            with TemporaryDirectory() as folder:
+                new = Path(folder) / "mirrorlist"
+                subprocess.run([REFLECTOR, "--protocol", "https", "--latest", "20", "--sort", "rate",
+                                "--download-timeout", "5", "--save", str(new)], **quiet)
+                data = new.read_bytes()
+            check(re.search(rb"(?m)^Server = https://", data))
+            publish(current.with_name("mirrorlist.configurador-backup"), previous[current])
+            publish(current, data)
+    except (OSError, KeyError, subprocess.SubprocessError, Refused):
+        for path, data in previous.items():
+            try:
+                if path.read_bytes() != data:
+                    publish(path, data)
+            except OSError:
+                pass
+        return MIRRORS_FAILED
+    return ""
+
+
 def main():
     try:
         mode = Path(sys.argv[0]).name
@@ -470,14 +519,20 @@ def main():
         check(uid > 0)
         os.umask(0o077)
         doc = read_request(sys.stdin.buffer)
+        reply = {"ok": True}
         with lock():
             if mode == "install-official":
-                check(set(doc) == {"version", "targets", "expected"} and not sys.stdin.buffer.read(1))
+                check(set(doc) - {"mirrors"} == {"version", "targets", "expected"}
+                      and doc.get("mirrors", False) in (True, False) and not sys.stdin.buffer.read(1))
                 targets, expected = official_request(doc["targets"], doc["expected"])
                 available = preferred_repositories()
                 check(all(available.get(name) == repo for repo, name in (t.split("/") for t in targets)),
                       "O destino prioriza outro repositório ou ele não está disponível; gere nova prévia.")
                 check(sync_preview(targets) == expected, "As bases ou o sistema mudaram; gere nova prévia.")
+                if doc.get("mirrors"):
+                    warning = refresh_mirrors()
+                    if warning:
+                        reply["warning"] = warning
                 confirm_pacman(("-Su", "--needed", *targets), expected)
             elif mode == "install-aur":
                 install_aur(doc, sys.stdin.buffer, uid)
@@ -495,7 +550,7 @@ def main():
     except (ValueError, KeyError, subprocess.SubprocessError, RecursionError):
         print(json.dumps({"error": "Dados da operação inválidos ou serviço de pacotes indisponível."}))
         return 1
-    print('{"ok":true}')
+    print(json.dumps(reply))
     return 0
 
 

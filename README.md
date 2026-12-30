@@ -65,6 +65,10 @@ de cada um, ou use **Importar para aplicar…**. Na tela de aplicação, marque
 preferências, programas ou ambos, com um botão para marcar cada grupo. Nada muda
 antes da sua autorização.
 
+- **Mirrors:** antes da primeira instalação de cada preset, a mesma autorização
+  escolhe os mirrors mais rápidos (`cachyos-rate-mirrors` no CachyOS,
+  `reflector` no Arch). As listas anteriores ficam guardadas; se a escolha
+  falhar, são mantidas e a instalação segue.
 - **Programas:** acima de 200, a instalação é dividida em lotes, cada um com sua
   própria autorização. A tela mostra o que será instalado, o que já existe e o
   que precisa de atenção.
